@@ -25,7 +25,7 @@ checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
 name = "galata-quant"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nalgebra",
  "serde_json",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "galata-quant-py"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "galata-quant",
  "nalgebra",

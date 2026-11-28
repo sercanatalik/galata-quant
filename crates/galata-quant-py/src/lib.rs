@@ -14,7 +14,7 @@ use pyo3::create_exception;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use quant::{ewma as q_ewma, joint as q_joint, matrix as q_matrix};
+use quant::{ewma as q_ewma, joint as q_joint, matrix as q_matrix, var as q_var};
 
 create_exception!(
     galata_quant,
@@ -173,6 +173,30 @@ fn turbulence(values: PyReadonlyArray2<'_, f64>) -> PyResult<(f64, f64)> {
     q_matrix::turbulence(&flat, v.nrows(), v.ncols()).map_err(refused)
 }
 
+/// Parametric VaR, z·√(wᵀΣw), at a confidence (0.99 by default).
+#[pyfunction]
+#[pyo3(signature = (sigma, w, confidence = 0.99))]
+fn parametric_var(sigma: PyReadonlyArray2<'_, f64>, w: Vec<f64>, confidence: f64) -> PyResult<f64> {
+    let z = q_var::z(confidence).map_err(refused)?;
+    q_var::parametric(&matrix(&sigma), &w, z).map_err(refused)
+}
+
+/// `[(marginal, component)]` per exposure, at a confidence (0.99 by default).
+#[pyfunction]
+#[pyo3(signature = (sigma, w, confidence = 0.99))]
+fn component_var(
+    sigma: PyReadonlyArray2<'_, f64>,
+    w: Vec<f64>,
+    confidence: f64,
+) -> PyResult<Vec<(f64, f64)>> {
+    let z = q_var::z(confidence).map_err(refused)?;
+    Ok(q_var::components(&matrix(&sigma), &w, z)
+        .map_err(refused)?
+        .into_iter()
+        .map(|c| (c.marginal, c.component))
+        .collect())
+}
+
 /// Galata's proven calculations, computed in Rust (`galata-quant`).
 #[pymodule]
 fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -188,6 +212,8 @@ fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(mahalanobis, m)?,
         wrap_pyfunction!(surprise, m)?,
         wrap_pyfunction!(turbulence, m)?,
+        wrap_pyfunction!(parametric_var, m)?,
+        wrap_pyfunction!(component_var, m)?,
     ] {
         m.add_function(f)?;
     }

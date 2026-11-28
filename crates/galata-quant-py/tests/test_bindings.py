@@ -78,6 +78,16 @@ def test_the_derived_figures_answer():
     assert gq.mahalanobis(values[-1], before) == pytest.approx(f["derived"]["mahalanobis"], rel=1e-10)
 
 
+def test_parametric_and_component_var():
+    v = np.array([0.02, 0.03, 0.01])
+    rho = np.array([[1, 0.8, 0.2], [0.8, 1, 0.1], [0.2, 0.1, 1]])
+    sigma = rho * np.outer(v, v)
+    w = [10_000.0, 5_000.0, -3_000.0]
+    var = gq.parametric_var(sigma, w)
+    assert var == pytest.approx(764.869784994135, rel=1e-10)
+    assert sum(c for _, c in gq.component_var(sigma, w)) == pytest.approx(var, rel=1e-9)
+
+
 def test_the_effective_sample_and_warm_up():
     assert gq.ewma_warmup(0.94) == 33
     assert gq.ewma_n_eff(0.94) == pytest.approx(1.94 / 0.06)

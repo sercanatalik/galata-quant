@@ -1,6 +1,6 @@
 [package]
 name = "galata-quant"
-version = "0.1.0"
+version = "0.2.0"
 description = "Galata's proven calculations: pure functions, no I/O, the one implementation production and research both run"
 edition.workspace = true
 rust-version.workspace = true

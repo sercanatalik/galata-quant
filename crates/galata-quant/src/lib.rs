@@ -19,11 +19,14 @@
 //! - [`joint`]: the rows at which every instrument has a return;
 //! - [`ewma`]: RiskMetrics' Σ and ρ over that sample, and its effective size;
 //! - [`matrix`]: what is read from a Σ — beta, absorption, surprise,
-//!   turbulence.
+//!   turbulence;
+//! - [`var`]: parametric VaR, and each exposure's marginal and component
+//!   share of it (0.2.0, `add-risk-controls`).
 
 pub mod ewma;
 pub mod joint;
 pub mod matrix;
 mod refused;
+pub mod var;
 
 pub use refused::Refused;

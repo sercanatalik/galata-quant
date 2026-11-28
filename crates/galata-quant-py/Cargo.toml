@@ -1,6 +1,6 @@
 [package]
 name = "galata-quant-py"
-version = "0.1.0"
+version = "0.2.0"
 description = "galata-quant for Python: NumPy in, NumPy out, a refusal raised with its reason"
 edition.workspace = true
 rust-version.workspace = true

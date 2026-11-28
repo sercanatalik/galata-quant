@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Added
+
+- **Parametric VaR and its components** (`add-risk-controls`): `var::z`,
+  `var::parametric` (z·√(wᵀΣw)) and `var::components` (each exposure's
+  marginal and component VaR, which sum to VaR), as galata-desk's
+  `risk/var.rs` computed them, held to an independent numpy oracle
+  (`tests/var_oracle.py`). A singular Σ is a figure; a Σ whose quadratic form
+  is negative or not finite is refused. In Python: `parametric_var`,
+  `component_var`.
+
 ## [0.1.0]
 
 ### Added

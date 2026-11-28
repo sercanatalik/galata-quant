@@ -38,6 +38,7 @@ Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
 |---|---|---|
 | `joint` | the rows where every instrument has a return; `after_gap`; the instrument that starts the sample | galata-research `models.corr.joint` |
 | `ewma` | RiskMetrics' Σ and ρ, λ = 0.94 by default, warm-up ⌈(1+λ)/(1−λ)⌉; the effective sample | galata-research `models.corr.ewma` |
+| `var` | parametric VaR at a confidence; each exposure's marginal and component VaR, summing to VaR | galata-desk `risk/var.rs` |
 | `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
 
 Later slices: fitted volatility (GARCH-t, GJR-t) and correlation (CCC, DCC),
