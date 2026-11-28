@@ -1,0 +1,7 @@
+/target
+*.so
+*.pyd
+__pycache__/
+.venv/
+/crates/galata-quant-py/.venv/
+/dist

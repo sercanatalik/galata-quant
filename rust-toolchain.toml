@@ -1,0 +1,5 @@
+# Pinned to stable, as galata-datawatch is (1.98.1): the calculator there links
+# this crate, and one toolchain builds both.
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]

@@ -1,0 +1,29 @@
+//! **galata-quant: Galata's proven calculations, as pure functions.**
+//!
+//! A function here computes only from its arguments: it reads and writes no
+//! file, no network, no clock and no environment, and knows nothing of
+//! Python. The same arguments give the same result on every machine the crate
+//! builds on (`quant-library`).
+//!
+//! Each function was proven in galata-research first, and is ported here with
+//! that Python kept as its oracle: `testdata/` holds the oracle's results on
+//! recorded data, and the tests hold this crate to them within the tolerance
+//! each function states (`add-galata-quant`, design D4). galata-research calls
+//! these through `galata-quant-py`; galata-datawatch's calculators link them.
+//!
+//! A figure the inputs cannot support is a [`Refused`] naming why, never a
+//! number and never a fallback to another method.
+//!
+//! Slice 1, the covariance that needs no optimiser:
+//!
+//! - [`joint`]: the rows at which every instrument has a return;
+//! - [`ewma`]: RiskMetrics' Σ and ρ over that sample, and its effective size;
+//! - [`matrix`]: what is read from a Σ — beta, absorption, surprise,
+//!   turbulence.
+
+pub mod ewma;
+pub mod joint;
+pub mod matrix;
+mod refused;
+
+pub use refused::Refused;

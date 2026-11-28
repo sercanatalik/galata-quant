@@ -1,0 +1,15 @@
+[project]
+name = "galata-quant"
+version = "0.1.0"
+description = "galata-quant for Python: Galata's proven calculations, computed in Rust"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["numpy>=1.26"]
+
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+module-name = "galata_quant"
+features = ["pyo3/extension-module"]

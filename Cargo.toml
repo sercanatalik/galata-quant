@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/galata-quant",
+    # The Python bindings: the only crate that knows Python exists.
+    "crates/galata-quant-py",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/sercanatalik/galata-quant"
+
+[workspace.dependencies]
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
+statrs = { version = "0.19", default-features = false }

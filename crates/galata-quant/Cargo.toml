@@ -1,0 +1,19 @@
+[package]
+name = "galata-quant"
+version = "0.1.0"
+description = "Galata's proven calculations: pure functions, no I/O, the one implementation production and research both run"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+nalgebra.workspace = true
+statrs.workspace = true
+
+[dev-dependencies]
+# The oracle's fixtures are JSON written with Python's repr of each float;
+# float_roundtrip parses each back to the same f64, so a comparison is of the
+# arithmetic and never of the fixture's encoding.
+serde_json = { version = "1", features = ["float_roundtrip"] }

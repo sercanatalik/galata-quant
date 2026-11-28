@@ -1,0 +1,42 @@
+{
+  "written": "2026-11-28T15:40:38+00:00",
+  "galata_research": "fb7a845",
+  "galata_datawatch_matrix": "a1bb260",
+  "tape_end": "2026-11-28T00:00:00+00:00",
+  "lam": 0.94,
+  "stride": 25,
+  "tolerance_relative": 1e-10,
+  "fixtures": {
+    "ewma-1m-nine": {
+      "interval": "1m",
+      "tickers": [
+        "ANT",
+        "BTC",
+        "CL",
+        "ETH",
+        "GOLD",
+        "HYPE",
+        "NVDA",
+        "SILVER",
+        "XYZ100"
+      ],
+      "joint_rows": 597,
+      "ewma_rows": 565
+    },
+    "ewma-1d-eight": {
+      "interval": "1d",
+      "tickers": [
+        "BTC",
+        "CL",
+        "ETH",
+        "GOLD",
+        "HYPE",
+        "NVDA",
+        "SILVER",
+        "XYZ100"
+      ],
+      "joint_rows": 325,
+      "ewma_rows": 293
+    }
+  }
+}

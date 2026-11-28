@@ -1,0 +1,66 @@
+# galata-quant
+
+**Galata's proven calculations, as pure Rust: the one implementation that
+production runs and research calls.**
+
+A calculation is proven in
+[galata-research](https://github.com/sercanatalik/galata-research) first:
+studied, preregistered where it is a claim, tested. It then moves here, with
+the Python it replaces kept as its oracle. From then on there is one
+implementation of it:
+
+```
+  galata-quant (this repo)
+    crates/galata-quant      pure: slices and matrices in, numbers out
+    crates/galata-quant-py   PyO3 bindings, module `galata_quant`
+         ^                          ^
+         | Rust                     | Python
+  galata-datawatch               galata-research
+  (the signals calculators)      (gr.models.corr.ewma and friends call it)
+```
+
+## What "pure" means here
+
+A function reads and writes no file, no network, no clock and no environment,
+and knows nothing of Python. The same arguments give the same result on every
+machine it builds on; CI checks that on Linux and macOS.
+
+A figure the inputs cannot support is a `Refused` naming why: too few joint
+returns for the warm-up, a reference instrument that is absent, a covariance
+that is not positive definite. It is never a number, and never a fallback to
+another method.
+
+## What is here
+
+Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
+
+| module | what | ported from |
+|---|---|---|
+| `joint` | the rows where every instrument has a return; `after_gap`; the instrument that starts the sample | galata-research `models.corr.joint` |
+| `ewma` | RiskMetrics' Σ and ρ, λ = 0.94 by default, warm-up ⌈(1+λ)/(1−λ)⌉; the effective sample | galata-research `models.corr.ewma` |
+| `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
+
+Later slices: fitted volatility (GARCH-t, GJR-t) and correlation (CCC, DCC),
+VaR and its backtests, HARQ, then the microstructure measures.
+
+## Equivalence
+
+`testdata/` holds the oracle's results on a slice of the recorded tape, with a
+manifest naming the range and the research commit that wrote them. The Rust
+tests hold the crate to them within each function's stated tolerance (1e-10
+relative for slice 1), and galata-research's tests hold the bindings to the
+same Python.
+
+## Building
+
+```sh
+cargo test --workspace
+uvx maturin build --release -m crates/galata-quant-py/Cargo.toml
+```
+
+galata-research depends on the bindings by git tag; uv builds them with
+maturin, so a research machine needs a Rust toolchain.
+
+## Licence
+
+MIT.

@@ -1,0 +1,35 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The crate promises the same result on every machine it builds on, so it is
+  # built and tested on both systems production and research run: Linux (the
+  # containers) and macOS (the operator's machine).
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml names the toolchain; rustup installs it on first use.
+      - name: format
+        run: cargo fmt --all -- --check
+      - name: lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: tests
+        run: cargo test --workspace
+      - uses: astral-sh/setup-uv@v6
+      - name: the Python bindings build and answer
+        run: |
+          uvx maturin build --release -m crates/galata-quant-py/Cargo.toml --out dist
+          uv run --isolated --with dist/*.whl --with pytest --with numpy \
+            pytest crates/galata-quant-py/tests -q
