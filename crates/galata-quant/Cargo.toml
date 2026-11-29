@@ -1,6 +1,6 @@
 [package]
 name = "galata-quant"
-version = "0.2.0"
+version = "0.3.0"
 description = "Galata's proven calculations: pure functions, no I/O, the one implementation production and research both run"
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 nalgebra.workspace = true
 statrs.workspace = true
+libm.workspace = true
 
 [dev-dependencies]
 # The oracle's fixtures are JSON written with Python's repr of each float;

@@ -15,3 +15,7 @@ repository = "https://github.com/sercanatalik/galata-quant"
 [workspace.dependencies]
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
 statrs = { version = "0.19", default-features = false }
+# fdlibm's erf and erfc for the normal CDF. Already in the tree through
+# num-traits; statrs' erfc is good to only ~1e-10 and kinks at 0.5, which an
+# option's greeks and a 1e-12 equivalence cannot carry.
+libm = "0.2.16"

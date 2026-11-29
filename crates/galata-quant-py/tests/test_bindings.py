@@ -92,3 +92,56 @@ def test_the_effective_sample_and_warm_up():
     assert gq.ewma_warmup(0.94) == 33
     assert gq.ewma_n_eff(0.94) == pytest.approx(1.94 / 0.06)
     assert math.isclose(gq.ewma_n_eff(0.0, 10.0), 1.0)
+
+
+# The option module (add-option-pricing, task 5.1). The crate's own f64s for
+# the spec's at-the-money call, printed with `{:?}` (shortest round-trip).
+ATM_CALL = {
+    "value": 137.0788143650708,
+    "delta": 0.5342697035912677,
+    "gamma": 0.0011553360636194262,
+    "vega": 2.279019084399964,
+    "theta": -2.279019084399964,
+}
+
+
+def test_an_option_crosses_the_edge_bit_for_bit():
+    from galata_quant.option import black76
+
+    got = black76("call", 2000.0, 2000.0, 30 / 365, 0.6)
+    assert got == ATM_CALL
+    assert gq.option.black76("C", 2000.0, 2000.0, 30 / 365, 0.6, 1.0) == ATM_CALL
+
+
+def test_an_option_refusal_carries_the_crates_reason():
+    with pytest.raises(gq.Refused, match=r"^expiry=-0.001 must be zero or more"):
+        gq.option.black76("call", 2000.0, 2000.0, -0.001, 0.6)
+    with pytest.raises(gq.Refused, match="right"):
+        gq.option.black76("straddle", 2000.0, 2000.0, 0.1, 0.6)
+
+
+def test_a_revaluation_crosses_the_edge():
+    legs = dict(
+        amount=[-10.0, -10.0],
+        right=["call", "put"],
+        strike=[2000.0, 2000.0],
+        expiry=[7 / 365, 7 / 365],
+        vol=[0.6, 0.6],
+        forward=[2000.0, 2000.0],
+        discount=[1.0, 1.0],
+    )
+    grid = gq.option.revalue(**legs, shocks=[-0.1, 0.0, 0.1])
+    assert grid["shock"] == [-0.1, 0.0, 0.1]
+    call = gq.option.black76("call", 2000.0, 2000.0, 7 / 365, 0.6)["value"]
+    put = gq.option.black76("put", 2000.0, 2000.0, 7 / 365, 0.6)["value"]
+    assert grid["value"][1] == -10.0 * call + -10.0 * put
+    assert len(grid["legs"]["delta"]) == 3 and len(grid["legs"]["delta"][0]) == 2
+    assert grid["gamma"][1] < min(grid["gamma"][0], grid["gamma"][2])
+
+
+def test_a_revaluation_with_a_bad_leg_is_refused_whole():
+    with pytest.raises(gq.Refused, match=r"^leg 1: vol=NaN is not finite"):
+        gq.option.revalue(
+            [1.0, 1.0], ["call", "put"], [2000.0, 2000.0], [0.1, 0.1],
+            [0.6, math.nan], [2000.0, 2000.0], [1.0, 1.0], [0.0],
+        )

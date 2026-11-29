@@ -39,12 +39,19 @@ Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
 | `joint` | the rows where every instrument has a return; `after_gap`; the instrument that starts the sample | galata-research `models.corr.joint` |
 | `ewma` | RiskMetrics' Σ and ρ, λ = 0.94 by default, warm-up ⌈(1+λ)/(1−λ)⌉; the effective sample | galata-research `models.corr.ewma` |
 | `var` | parametric VaR at a confidence; each exposure's marginal and component VaR, summing to VaR | galata-desk `risk/var.rs` |
+| `option` | Black-76 on a forward: value discounted, greeks of the undiscounted price in Derive's units (vega per point, theta per day); `revalue`, a book across spot shocks with strike volatility held (`add-option-pricing`) | the previous reference implementation of Black-76 |
 | `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
 
 Later slices: fitted volatility (GARCH-t, GJR-t) and correlation (CCC, DCC),
 VaR and its backtests, HARQ, then the microstructure measures.
 
 ## Equivalence
+
+`option` is held to two oracles in `testdata/option/`. The first is the
+previous reference implementation of Black-76: its price and its AD greeks over a grid of both rights,
+moneyness, expiry, volatility and discount. The second is the venue: public
+Derive tickers, repriced to Derive's own mark and greeks. That second check
+pins conventions within the venue's printed precision, not arithmetic.
 
 `testdata/` holds the oracle's results on a slice of the recorded tape, with a
 manifest naming the range and the research commit that wrote them. The Rust

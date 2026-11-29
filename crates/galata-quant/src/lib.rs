@@ -21,11 +21,14 @@
 //! - [`matrix`]: what is read from a Σ — beta, absorption, surprise,
 //!   turbulence;
 //! - [`var`]: parametric VaR, and each exposure's marginal and component
-//!   share of it (0.2.0, `add-risk-controls`).
+//!   share of it (0.2.0, `add-risk-controls`);
+//! - [`option`]: Black-76 on a forward, its greeks in Derive's units, and a
+//!   book revalued across spot shocks (0.3.0, `add-option-pricing`).
 
 pub mod ewma;
 pub mod joint;
 pub mod matrix;
+pub mod option;
 mod refused;
 pub mod var;
 

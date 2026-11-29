@@ -14,7 +14,9 @@ use pyo3::create_exception;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use quant::{ewma as q_ewma, joint as q_joint, matrix as q_matrix, var as q_var};
+use quant::{
+    ewma as q_ewma, joint as q_joint, matrix as q_matrix, option as q_option, var as q_var,
+};
 
 create_exception!(
     galata_quant,
@@ -197,9 +199,121 @@ fn component_var(
         .collect())
 }
 
+fn right_of(right: &str) -> PyResult<q_option::Right> {
+    match right {
+        "call" | "C" => Ok(q_option::Right::Call),
+        "put" | "P" => Ok(q_option::Right::Put),
+        other => Err(Refused::new_err(format!(
+            "right={other:?} must be \"call\" or \"put\" (or \"C\", \"P\")"
+        ))),
+    }
+}
+
+/// Black-76 on a forward: `{value, delta, gamma, vega, theta}` per unit, the
+/// value discounted by `discount` and the greeks those of the undiscounted
+/// price, in Derive's units (vega per volatility point, theta per day).
+#[pyfunction]
+#[pyo3(name = "black76", signature = (right, forward, strike, expiry, vol, discount = 1.0))]
+fn option_black76<'py>(
+    py: Python<'py>,
+    right: &str,
+    forward: f64,
+    strike: f64,
+    expiry: f64,
+    vol: f64,
+    discount: f64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let p = q_option::black76(right_of(right)?, forward, strike, expiry, vol, discount)
+        .map_err(refused)?;
+    let out = PyDict::new(py);
+    out.set_item("value", p.value)?;
+    out.set_item("delta", p.delta)?;
+    out.set_item("gamma", p.gamma)?;
+    out.set_item("vega", p.vega)?;
+    out.set_item("theta", p.theta)?;
+    Ok(out)
+}
+
+/// Option legs revalued at each relative spot shock (forward × (1 + shock);
+/// volatility, expiry and discount held). One array per leg field, one entry
+/// per leg. Returns `{shock, value, delta, gamma}` summed per shock, and
+/// `legs: {value, delta, gamma}` as shocks × legs, each amount-weighted.
+#[pyfunction]
+#[pyo3(name = "revalue", signature = (amount, right, strike, expiry, vol, forward, discount, shocks))]
+#[allow(clippy::too_many_arguments)]
+fn option_revalue<'py>(
+    py: Python<'py>,
+    amount: Vec<f64>,
+    right: Vec<String>,
+    strike: Vec<f64>,
+    expiry: Vec<f64>,
+    vol: Vec<f64>,
+    forward: Vec<f64>,
+    discount: Vec<f64>,
+    shocks: Vec<f64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let n = amount.len();
+    for (name, len) in [
+        ("right", right.len()),
+        ("strike", strike.len()),
+        ("expiry", expiry.len()),
+        ("vol", vol.len()),
+        ("forward", forward.len()),
+        ("discount", discount.len()),
+    ] {
+        if len != n {
+            return Err(Refused::new_err(format!(
+                "{name} has {len} legs and amount {n}"
+            )));
+        }
+    }
+    let legs = (0..n)
+        .map(|i| {
+            Ok(q_option::Leg {
+                amount: amount[i],
+                right: right_of(&right[i])?,
+                strike: strike[i],
+                expiry: expiry[i],
+                vol: vol[i],
+                forward: forward[i],
+                discount: discount[i],
+            })
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+    let grid = q_option::revalue(&legs, &shocks).map_err(refused)?;
+    let column =
+        |f: fn(&q_option::Held) -> f64| grid.iter().map(|s| f(&s.total)).collect::<Vec<_>>();
+    let per_leg = |f: fn(&q_option::Held) -> f64| {
+        grid.iter()
+            .map(|s| s.legs.iter().map(f).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+    let out = PyDict::new(py);
+    out.set_item("shock", grid.iter().map(|s| s.shock).collect::<Vec<_>>())?;
+    out.set_item("value", column(|h| h.value))?;
+    out.set_item("delta", column(|h| h.delta))?;
+    out.set_item("gamma", column(|h| h.gamma))?;
+    let by_leg = PyDict::new(py);
+    by_leg.set_item("value", per_leg(|h| h.value))?;
+    by_leg.set_item("delta", per_leg(|h| h.delta))?;
+    by_leg.set_item("gamma", per_leg(|h| h.gamma))?;
+    out.set_item("legs", by_leg)?;
+    Ok(out)
+}
+
 /// Galata's proven calculations, computed in Rust (`galata-quant`).
 #[pymodule]
 fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // `galata_quant.option`, importable as a module of its own.
+    let option = PyModule::new(m.py(), "option")?;
+    option.add_function(wrap_pyfunction!(option_black76, &option)?)?;
+    option.add_function(wrap_pyfunction!(option_revalue, &option)?)?;
+    m.add_submodule(&option)?;
+    m.py()
+        .import("sys")?
+        .getattr("modules")?
+        .set_item("galata_quant.option", &option)?;
+
     m.add("Refused", m.py().get_type::<Refused>())?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     for f in [

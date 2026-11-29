@@ -22,6 +22,9 @@ fn fixtures() -> Vec<Value> {
         .as_object()
         .unwrap()
         .keys()
+        // The option fixtures have their own shape and test
+        // (`option_equivalence.rs`).
+        .filter(|name| !name.starts_with("option/"))
         .map(|name| {
             serde_json::from_str(
                 &std::fs::read_to_string(dir.join(format!("{name}.json"))).unwrap(),

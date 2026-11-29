@@ -37,6 +37,41 @@
       ],
       "joint_rows": 325,
       "ewma_rows": 293
+    },
+    "option/reference-grid": {
+      "written": "2026-11-29",
+      "oracle": "the previous reference implementation of Black-76, greeks by automatic differentiation",
+      "rows": 1830,
+      "grid": "C and P; F 2000; K/F 0.5-2.0; T 1h-2y; vol 0.05-3.0; D 1.0, 0.95; plus limits",
+      "tolerance_relative": {
+        "value": 1e-12,
+        "greeks": 1e-10
+      }
+    },
+    "option/derive-slice": {
+      "written": "2026-11-29",
+      "source": "Derive public REST (api.derive.xyz/v3): get_tickers, get_all_instruments; market data only",
+      "rows": 346,
+      "underlyings": [
+        "BTC",
+        "ETH"
+      ],
+      "expiries": [
+        "2026-11-30",
+        "2026-12-25",
+        "2027-02-26"
+      ],
+      "tolerance": {
+        "relative": 0.001,
+        "absolute": {
+          "mark": 1.0,
+          "delta": 0.001,
+          "gamma": 1e-05,
+          "vega": 0.001,
+          "theta": 0.1
+        }
+      },
+      "discount": "per expiry, implied by its marks (design D3); the printed df is not used"
     }
   }
 }
