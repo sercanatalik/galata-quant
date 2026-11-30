@@ -23,13 +23,17 @@
 //! - [`var`]: parametric VaR, and each exposure's marginal and component
 //!   share of it (0.2.0, `add-risk-controls`);
 //! - [`option`]: Black-76 on a forward, its greeks in Derive's units, and a
-//!   book revalued across spot shocks (0.3.0, `add-option-pricing`).
+//!   book revalued across spot shocks (0.3.0, `add-option-pricing`);
+//! - [`valuation`]: a book's exposure by factor and leg with its gross, greeks
+//!   in USD, the options' stress losses and an expiry's implied discount,
+//!   moved from galata-risk (0.4.0, `consolidate-valuation`).
 
 pub mod ewma;
 pub mod joint;
 pub mod matrix;
 pub mod option;
 mod refused;
+pub mod valuation;
 pub mod var;
 
 pub use refused::Refused;

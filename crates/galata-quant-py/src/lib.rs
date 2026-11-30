@@ -15,7 +15,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quant::{
-    ewma as q_ewma, joint as q_joint, matrix as q_matrix, option as q_option, var as q_var,
+    ewma as q_ewma, joint as q_joint, matrix as q_matrix, option as q_option,
+    valuation as q_valuation, var as q_var,
 };
 
 create_exception!(
@@ -301,6 +302,183 @@ fn option_revalue<'py>(
     Ok(out)
 }
 
+// ---- galata_quant.valuation (0.4.0, `consolidate-valuation`) ----------------
+
+/// A non-finite input is refused, naming it: the crate's figures assume
+/// finite numbers.
+fn finite(name: &str, values: &[f64]) -> PyResult<()> {
+    match values.iter().position(|v| !v.is_finite()) {
+        Some(i) => Err(Refused::new_err(format!("{name}[{i}] is not finite"))),
+        None => Ok(()),
+    }
+}
+
+fn same_length(n: usize, columns: &[(&str, usize)]) -> PyResult<()> {
+    for (name, len) in columns {
+        if *len != n {
+            return Err(Refused::new_err(format!(
+                "{name} has {len} rows and units {n}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A book's exposure: each holding's `what`, `factor`, `leg` (`spot`,
+/// `perp`, `option`) and signed `units` of its factor, and each factor's
+/// price. Returns `by_factor: {factor: {spot, perp, options, net}}`,
+/// `gross` (None while a holding is unvalued) and `unvalued: [{what, why}]`.
+#[pyfunction]
+#[pyo3(name = "exposure", signature = (what, factor, leg, units, prices))]
+fn valuation_exposure<'py>(
+    py: Python<'py>,
+    what: Vec<String>,
+    factor: Vec<String>,
+    leg: Vec<String>,
+    units: Vec<f64>,
+    prices: std::collections::BTreeMap<String, f64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let n = units.len();
+    same_length(
+        n,
+        &[
+            ("what", what.len()),
+            ("factor", factor.len()),
+            ("leg", leg.len()),
+        ],
+    )?;
+    finite("units", &units)?;
+    let priced: Vec<f64> = prices.values().copied().collect();
+    finite("prices", &priced)?;
+    let held = (0..n)
+        .map(|i| {
+            Ok(q_valuation::Held {
+                what: what[i].clone(),
+                factor: factor[i].clone(),
+                leg: match leg[i].as_str() {
+                    "spot" => q_valuation::Leg::Spot,
+                    "perp" => q_valuation::Leg::Perp,
+                    "option" => q_valuation::Leg::Option,
+                    other => {
+                        return Err(Refused::new_err(format!(
+                            "leg[{i}] is {other:?}: spot, perp or option"
+                        )));
+                    }
+                },
+                units: units[i],
+            })
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+    let e = q_valuation::exposure(&held, &prices);
+    let by_factor = PyDict::new(py);
+    for (f, legs) in &e.by_factor {
+        let d = PyDict::new(py);
+        d.set_item("spot", legs.spot)?;
+        d.set_item("perp", legs.perp)?;
+        d.set_item("options", legs.options)?;
+        d.set_item("net", legs.net)?;
+        by_factor.set_item(f, d)?;
+    }
+    let unvalued = e
+        .unvalued
+        .iter()
+        .map(|u| {
+            let d = PyDict::new(py);
+            d.set_item("what", &u.what)?;
+            d.set_item("why", &u.why)?;
+            Ok(d)
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+    let out = PyDict::new(py);
+    out.set_item("by_factor", by_factor)?;
+    out.set_item("gross", e.gross)?;
+    out.set_item("unvalued", unvalued)?;
+    Ok(out)
+}
+
+/// A holding's greeks in USD at the mark, from its amount and the venue's
+/// greeks per contract; a greek not given is None.
+#[pyfunction]
+#[pyo3(name = "usd_greeks", signature = (amount, mark, delta=None, gamma=None, vega=None, theta=None))]
+fn valuation_usd_greeks<'py>(
+    py: Python<'py>,
+    amount: f64,
+    mark: f64,
+    delta: Option<f64>,
+    gamma: Option<f64>,
+    vega: Option<f64>,
+    theta: Option<f64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let given: Vec<f64> = [Some(amount), Some(mark), delta, gamma, vega, theta]
+        .into_iter()
+        .flatten()
+        .collect();
+    finite("the greeks' inputs", &given)?;
+    let g = q_valuation::usd_greeks(
+        amount,
+        q_valuation::Greeks {
+            delta,
+            gamma,
+            vega,
+            theta,
+        },
+        mark,
+    );
+    let out = PyDict::new(py);
+    out.set_item("delta", g.delta)?;
+    out.set_item("gamma_1pct", g.gamma_1pct)?;
+    out.set_item("vega_point", g.vega_point)?;
+    out.set_item("theta_day", g.theta_day)?;
+    Ok(out)
+}
+
+/// The 1-day gamma loss at 99% of an underlying's summed gamma.
+#[pyfunction]
+#[pyo3(name = "gamma_loss_99")]
+fn valuation_gamma_loss_99(gamma: f64, sigma: f64, price: f64) -> PyResult<f64> {
+    finite("gamma, sigma and price", &[gamma, sigma, price])?;
+    Ok(q_valuation::gamma_loss_99(gamma, sigma, price))
+}
+
+/// The vega loss of an underlying's summed vega at a shock in points.
+#[pyfunction]
+#[pyo3(name = "vega_loss")]
+fn valuation_vega_loss(vega: f64, shock_points: f64) -> PyResult<f64> {
+    finite("vega and shock_points", &[vega, shock_points])?;
+    Ok(q_valuation::vega_loss(vega, shock_points))
+}
+
+/// An expiry's discount factor implied by its options' marks.
+#[pyfunction]
+#[pyo3(name = "implied_discount", signature = (mark, value, forward, floor))]
+fn valuation_implied_discount(
+    mark: Vec<f64>,
+    value: Vec<f64>,
+    forward: Vec<f64>,
+    floor: f64,
+) -> PyResult<f64> {
+    let n = mark.len();
+    for (name, len) in [("value", value.len()), ("forward", forward.len())] {
+        if len != n {
+            return Err(Refused::new_err(format!(
+                "{name} has {len} options and mark {n}"
+            )));
+        }
+    }
+    for (name, col) in [("mark", &mark), ("value", &value), ("forward", &forward)] {
+        finite(name, col)?;
+    }
+    finite("floor", &[floor])?;
+    let options: Vec<q_valuation::Marked> = (0..n)
+        .map(|i| q_valuation::Marked {
+            mark: mark[i],
+            value: value[i],
+            forward: forward[i],
+        })
+        .collect();
+    Ok(q_valuation::implied_discount(&options, floor))
+}
+
 /// Galata's proven calculations, computed in Rust (`galata-quant`).
 #[pymodule]
 fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -313,6 +491,19 @@ fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
         .import("sys")?
         .getattr("modules")?
         .set_item("galata_quant.option", &option)?;
+
+    // `galata_quant.valuation`.
+    let valuation = PyModule::new(m.py(), "valuation")?;
+    valuation.add_function(wrap_pyfunction!(valuation_exposure, &valuation)?)?;
+    valuation.add_function(wrap_pyfunction!(valuation_usd_greeks, &valuation)?)?;
+    valuation.add_function(wrap_pyfunction!(valuation_gamma_loss_99, &valuation)?)?;
+    valuation.add_function(wrap_pyfunction!(valuation_vega_loss, &valuation)?)?;
+    valuation.add_function(wrap_pyfunction!(valuation_implied_discount, &valuation)?)?;
+    m.add_submodule(&valuation)?;
+    m.py()
+        .import("sys")?
+        .getattr("modules")?
+        .set_item("galata_quant.valuation", &valuation)?;
 
     m.add("Refused", m.py().get_type::<Refused>())?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;

@@ -41,6 +41,7 @@ Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
 | `var` | parametric VaR at a confidence; each exposure's marginal and component VaR, summing to VaR | galata-desk `risk/var.rs` |
 | `option` | Black-76 on a forward: value discounted, greeks of the undiscounted price in Derive's units (vega per point, theta per day); `revalue`, a book across spot shocks with strike volatility held (`add-option-pricing`) | the previous reference implementation of Black-76 |
 | `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
+| `valuation` | a book's exposure by factor and leg (spot, perpetual, options' delta) with its net and the gross before netting, a holding with no price named; greeks in USD; the options' 1-day gamma loss at 99% and vega loss; an expiry's discount implied by its options' marks (`consolidate-valuation`) | galata-datawatch's galata-risk |
 
 Later slices: fitted volatility (GARCH-t, GJR-t) and correlation (CCC, DCC),
 VaR and its backtests, HARQ, then the microstructure measures.
@@ -52,6 +53,11 @@ previous reference implementation of Black-76: its price and its AD greeks over 
 moneyness, expiry, volatility and discount. The second is the venue: public
 Derive tickers, repriced to Derive's own mark and greeks. That second check
 pins conventions within the venue's printed precision, not arithmetic.
+
+`valuation` is held to galata-risk as it computed before the move:
+`testdata/valuation/` was written by galata-risk's own test on a synthetic
+book (every kind of holding it values, one with no price and one option with
+no greeks), and each figure is held within 1e-12 relative.
 
 `testdata/` holds the oracle's results on a slice of the recorded tape, with a
 manifest naming the range and the research commit that wrote them. The Rust

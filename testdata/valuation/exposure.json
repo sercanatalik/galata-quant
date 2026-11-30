@@ -1,0 +1,255 @@
+{
+  "breakdown": {
+    "BTC": {
+      "net": 517500.0,
+      "options": 337500.0,
+      "perp": 135000.0,
+      "spot": 45000.0
+    },
+    "ETH": {
+      "net": 2250.0,
+      "options": 6750.0,
+      "perp": -4500.0,
+      "spot": 0.0
+    },
+    "HYPE": {
+      "net": 4000.0,
+      "options": 0.0,
+      "perp": 0.0,
+      "spot": 4000.0
+    },
+    "NVDA": {
+      "net": 720.0,
+      "options": 0.0,
+      "perp": 720.0,
+      "spot": 0.0
+    }
+  },
+  "exposures": {
+    "BTC": 517500.0,
+    "ETH": 2250.0,
+    "HYPE": 4000.0,
+    "NVDA": 720.0
+  },
+  "gross": null,
+  "held": [
+    {
+      "factor": "BTC",
+      "leg": "perp",
+      "units": 2.0,
+      "what": "hyperliquid/synthetic BTC"
+    },
+    {
+      "factor": "NVDA",
+      "leg": "perp",
+      "units": 4.0,
+      "what": "hyperliquid/synthetic xyz:NVDA"
+    },
+    {
+      "factor": "ETH",
+      "leg": "perp",
+      "units": -1.5,
+      "what": "hyperliquid/synthetic ETH"
+    },
+    {
+      "factor": "BTC",
+      "leg": "perp",
+      "units": -0.5,
+      "what": "derive-xyz/synthetic BTC-PERP"
+    },
+    {
+      "factor": "BTC",
+      "leg": "option",
+      "units": 3.0,
+      "what": "derive-xyz/synthetic BTC-20261225-60000-P"
+    },
+    {
+      "factor": "BTC",
+      "leg": "option",
+      "units": 0.75,
+      "what": "derive-xyz/synthetic BTC-20261225-100000-C"
+    },
+    {
+      "factor": "ETH",
+      "leg": "option",
+      "units": 2.25,
+      "what": "derive-xyz/synthetic ETH-20270129-3500-C"
+    },
+    {
+      "factor": "BTC",
+      "leg": "spot",
+      "units": 0.5,
+      "what": "hyperliquid/synthetic UBTC"
+    },
+    {
+      "factor": "HYPE",
+      "leg": "spot",
+      "units": 100.0,
+      "what": "hyperliquid/synthetic HYPE"
+    },
+    {
+      "factor": "PURR",
+      "leg": "spot",
+      "units": 10.0,
+      "what": "hyperliquid/synthetic PURR"
+    }
+  ],
+  "holdings": [
+    {
+      "amount": 2.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "BTC",
+      "leg": "perp",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": 4.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "xyz:NVDA",
+      "leg": "perp",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": -1.5,
+      "delta": null,
+      "gamma": null,
+      "instrument": "ETH",
+      "leg": "perp",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": -0.5,
+      "delta": 1.0,
+      "gamma": null,
+      "instrument": "BTC-PERP",
+      "leg": "perp",
+      "theta": null,
+      "vega": null,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": -10.0,
+      "delta": -0.3,
+      "gamma": 0.00002,
+      "instrument": "BTC-20261225-60000-P",
+      "leg": "option",
+      "theta": -45.0,
+      "vega": 120.0,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": 3.0,
+      "delta": 0.25,
+      "gamma": 0.000015,
+      "instrument": "BTC-20261225-100000-C",
+      "leg": "option",
+      "theta": -30.0,
+      "vega": 95.0,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": 5.0,
+      "delta": 0.45,
+      "gamma": 0.0004,
+      "instrument": "ETH-20270129-3500-C",
+      "leg": "option",
+      "theta": -2.2,
+      "vega": 6.5,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": 2.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "ETH-20270129-2500-P",
+      "leg": "option",
+      "theta": null,
+      "vega": null,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": 0.5,
+      "delta": null,
+      "gamma": null,
+      "instrument": "UBTC",
+      "leg": "spot",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": 100.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "HYPE",
+      "leg": "spot",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": 1000.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "USDC",
+      "leg": "spot",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    },
+    {
+      "amount": 250.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "USDC",
+      "leg": "spot",
+      "theta": null,
+      "vega": null,
+      "venue": "derive-xyz"
+    },
+    {
+      "amount": 10.0,
+      "delta": null,
+      "gamma": null,
+      "instrument": "PURR",
+      "leg": "spot",
+      "theta": null,
+      "vega": null,
+      "venue": "hyperliquid"
+    }
+  ],
+  "prices": {
+    "BTC": 90000.0,
+    "ETH": 3000.0,
+    "HYPE": 40.0,
+    "NVDA": 180.0
+  },
+  "stablecoins": [
+    {
+      "amount": 1000.0,
+      "asset": "USDC"
+    },
+    {
+      "amount": 250.0,
+      "asset": "USDC"
+    }
+  ],
+  "unmeasured": [
+    {
+      "what": "derive-xyz/synthetic ETH-20270129-2500-P",
+      "why": "its venue states no delta for it"
+    },
+    {
+      "what": "hyperliquid/synthetic PURR",
+      "why": "no price for its factor PURR"
+    }
+  ]
+}

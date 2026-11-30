@@ -145,3 +145,53 @@ def test_a_revaluation_with_a_bad_leg_is_refused_whole():
             [1.0, 1.0], ["call", "put"], [2000.0, 2000.0], [0.1, 0.1],
             [0.6, math.nan], [2000.0, 2000.0], [1.0, 1.0], [0.0],
         )
+
+
+# ---- galata_quant.valuation (0.4.0, consolidate-valuation) ----------------
+
+from galata_quant import valuation as gv  # noqa: E402
+
+
+def valuation_fixture(name):
+    return json.loads((TESTDATA / "valuation" / f"{name}.json").read_text())
+
+
+def test_the_recorded_book_folds_to_the_crates_figures():
+    f = valuation_fixture("exposure")
+    held = f["held"]
+    e = gv.exposure(
+        [h["what"] for h in held],
+        [h["factor"] for h in held],
+        [h["leg"] for h in held],
+        [h["units"] for h in held],
+        f["prices"],
+    )
+    assert set(e["by_factor"]) == set(f["exposures"])
+    for factor, net in f["exposures"].items():
+        assert math.isclose(e["by_factor"][factor]["net"], net, rel_tol=1e-12)
+    assert e["gross"] is None
+    assert [u["why"] for u in e["unvalued"]] == ["no price for its factor PURR"]
+
+
+def test_greeks_losses_and_discounts_from_python():
+    g = gv.usd_greeks(-2.0, 2000.0, delta=0.4, gamma=0.0005, vega=3.0, theta=-1.5)
+    assert math.isclose(g["delta"], -1600.0) and math.isclose(g["gamma_1pct"], -40.0)
+    assert gv.usd_greeks(1.0, 2000.0)["delta"] is None
+    assert gv.gamma_loss_99(0.001, 0.03, 90000.0) == 0.0
+    assert gv.vega_loss(-120.0, 5.0) == 600.0
+    d = valuation_fixture("discount")
+    for expiry in d["expiries"]:
+        o = expiry["options"]
+        got = gv.implied_discount(
+            [x["mark"] for x in o], [x["value"] for x in o], [x["forward"] for x in o], d["floor"]
+        )
+        assert math.isclose(got, expiry["discount"], rel_tol=1e-12)
+
+
+def test_a_valuation_input_that_cannot_be_used_is_refused():
+    with pytest.raises(gq.Refused, match="units\\[0\\] is not finite"):
+        gv.exposure(["x"], ["BTC"], ["perp"], [float("nan")], {"BTC": 1.0})
+    with pytest.raises(gq.Refused, match="leg\\[0\\]"):
+        gv.exposure(["x"], ["BTC"], ["future"], [1.0], {"BTC": 1.0})
+    with pytest.raises(gq.Refused, match="factor has 2 rows and units 1"):
+        gv.exposure(["x"], ["BTC", "ETH"], ["perp"], [1.0], {})

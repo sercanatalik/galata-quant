@@ -1,0 +1,24 @@
+{
+  "underlyings": [
+    {
+      "factor": "BTC",
+      "gamma": -0.000155,
+      "gamma_loss_99": 3264.821376659683,
+      "price": 90000.0,
+      "sigma": 0.031,
+      "vega": -915.0,
+      "vega_loss": 4575.0
+    },
+    {
+      "factor": "ETH",
+      "gamma": null,
+      "gamma_loss_99": null,
+      "price": 3000.0,
+      "sigma": 0.042,
+      "vega": null,
+      "vega_loss": null
+    }
+  ],
+  "vega_shock_points": 5.0,
+  "z99": 2.3263478740408408
+}

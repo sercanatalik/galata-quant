@@ -1,0 +1,64 @@
+{
+  "underlyings": [
+    {
+      "delta": 337500.0,
+      "factor": "BTC",
+      "gamma_1pct": -12555.0,
+      "mark": 90000.0,
+      "options": [
+        {
+          "amount": -10.0,
+          "delta": -0.3,
+          "gamma": 0.00002,
+          "instrument": "BTC-20261225-60000-P",
+          "leg": "option",
+          "theta": -45.0,
+          "vega": 120.0,
+          "venue": "derive-xyz"
+        },
+        {
+          "amount": 3.0,
+          "delta": 0.25,
+          "gamma": 0.000015,
+          "instrument": "BTC-20261225-100000-C",
+          "leg": "option",
+          "theta": -30.0,
+          "vega": 95.0,
+          "venue": "derive-xyz"
+        }
+      ],
+      "theta_day": 360.0,
+      "vega_point": -915.0
+    },
+    {
+      "delta": null,
+      "factor": "ETH",
+      "gamma_1pct": null,
+      "mark": 3000.0,
+      "options": [
+        {
+          "amount": 5.0,
+          "delta": 0.45,
+          "gamma": 0.0004,
+          "instrument": "ETH-20270129-3500-C",
+          "leg": "option",
+          "theta": -2.2,
+          "vega": 6.5,
+          "venue": "derive-xyz"
+        },
+        {
+          "amount": 2.0,
+          "delta": null,
+          "gamma": null,
+          "instrument": "ETH-20270129-2500-P",
+          "leg": "option",
+          "theta": null,
+          "vega": null,
+          "venue": "derive-xyz"
+        }
+      ],
+      "theta_day": null,
+      "vega_point": null
+    }
+  ]
+}

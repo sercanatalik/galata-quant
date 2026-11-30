@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0]
+
+### Added
+
+- **Valuation** (`consolidate-valuation`), `valuation`, moved from
+  galata-datawatch's galata-risk so that galata-risk and galata-markets value
+  a book with one implementation:
+  - `valuation::exposure` folds named holdings (factor, leg, signed units) at
+    each factor's price into exposure by factor and leg, its net in the
+    holdings' order, and the gross before netting; a holding whose factor has
+    no price is named, and no gross is stated while one is;
+  - `valuation::usd_greeks` states delta in USD, gamma per 1%, vega per point
+    and theta per day from the venue's greeks per contract;
+  - `valuation::gamma_loss_99` and `valuation::vega_loss`, the options'
+    stress losses;
+  - `valuation::implied_discount`, an expiry's discount from its options'
+    marks: the median of mark over value above a floor, 1 with none;
+  - held to galata-risk's results before the move (`testdata/valuation/`);
+  - in Python: `galata_quant.valuation`, refusing a non-finite input.
+
 ## [0.3.0]
 
 ### Added
