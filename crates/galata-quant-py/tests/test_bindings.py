@@ -195,3 +195,15 @@ def test_a_valuation_input_that_cannot_be_used_is_refused():
         gv.exposure(["x"], ["BTC"], ["future"], [1.0], {"BTC": 1.0})
     with pytest.raises(gq.Refused, match="factor has 2 rows and units 1"):
         gv.exposure(["x"], ["BTC", "ETH"], ["perp"], [1.0], {})
+
+
+def test_grouped_var_shares_sum_to_the_books():
+    sigma = np.array([[0.0004, 0.0001], [0.0001, 0.0009]])
+    parts = [[60000.0, -1000.0], [-20000.0, 5000.0]]
+    total = [sum(p[i] for p in parts) for i in range(2)]
+    var = gq.parametric_var(sigma, total)
+    grouped = gq.grouped_var(sigma, total, parts)
+    assert sum(share for _, share in grouped) == pytest.approx(var, rel=1e-9)
+    assert all(alone >= 0 for alone, _ in grouped)
+    with pytest.raises(gq.Refused):
+        gq.grouped_var(sigma, total, [[1.0]])

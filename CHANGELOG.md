@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0]
+
+### Added
+
+- **Grouped VaR** (`add-strategy-risk`), `var::grouped`: for groups of
+  exposures that sum to a book (each strategy's, say), each group's VaR as if
+  it were the whole book, z·√(gᵀΣg), and its share of the book's VaR,
+  z·(gᵀΣw)/√(wᵀΣw), negative when it hedges. The shares sum to the book's VaR;
+  a one-factor group's share is that factor's `components` figure. Refused
+  where `parametric` is. In Python: `galata_quant.grouped_var`.
+
 ## [0.4.0]
 
 ### Added

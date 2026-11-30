@@ -21,7 +21,8 @@
 //! - [`matrix`]: what is read from a Σ — beta, absorption, surprise,
 //!   turbulence;
 //! - [`var`]: parametric VaR, and each exposure's marginal and component
-//!   share of it (0.2.0, `add-risk-controls`);
+//!   share of it (0.2.0, `add-risk-controls`), and each group of exposures'
+//!   VaR alone and share of it (0.5.0, `add-strategy-risk`);
 //! - [`option`]: Black-76 on a forward, its greeks in Derive's units, and a
 //!   book revalued across spot shocks (0.3.0, `add-option-pricing`);
 //! - [`valuation`]: a book's exposure by factor and leg with its gross, greeks

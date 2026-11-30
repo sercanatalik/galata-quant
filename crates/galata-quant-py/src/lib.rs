@@ -200,6 +200,24 @@ fn component_var(
         .collect())
 }
 
+/// `[(alone, share)]` per group of exposures (a strategy's, say): its VaR
+/// alone and its share of the book's, at a confidence (0.99 by default).
+#[pyfunction]
+#[pyo3(signature = (sigma, total, groups, confidence = 0.99))]
+fn grouped_var(
+    sigma: PyReadonlyArray2<'_, f64>,
+    total: Vec<f64>,
+    groups: Vec<Vec<f64>>,
+    confidence: f64,
+) -> PyResult<Vec<(f64, f64)>> {
+    let z = q_var::z(confidence).map_err(refused)?;
+    Ok(q_var::grouped(&matrix(&sigma), &total, &groups, z)
+        .map_err(refused)?
+        .into_iter()
+        .map(|g| (g.alone, g.share))
+        .collect())
+}
+
 fn right_of(right: &str) -> PyResult<q_option::Right> {
     match right {
         "call" | "C" => Ok(q_option::Right::Call),
@@ -519,6 +537,7 @@ fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(turbulence, m)?,
         wrap_pyfunction!(parametric_var, m)?,
         wrap_pyfunction!(component_var, m)?,
+        wrap_pyfunction!(grouped_var, m)?,
     ] {
         m.add_function(f)?;
     }

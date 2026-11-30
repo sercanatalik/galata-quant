@@ -38,7 +38,7 @@ Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
 |---|---|---|
 | `joint` | the rows where every instrument has a return; `after_gap`; the instrument that starts the sample | galata-research `models.corr.joint` |
 | `ewma` | RiskMetrics' Σ and ρ, λ = 0.94 by default, warm-up ⌈(1+λ)/(1−λ)⌉; the effective sample | galata-research `models.corr.ewma` |
-| `var` | parametric VaR at a confidence; each exposure's marginal and component VaR, summing to VaR | galata-desk `risk/var.rs` |
+| `var` | parametric VaR at a confidence; each exposure's marginal and component VaR, summing to VaR; each group's (a strategy's) VaR alone and share, the shares summing to VaR (`add-strategy-risk`) | galata-desk `risk/var.rs` |
 | `option` | Black-76 on a forward: value discounted, greeks of the undiscounted price in Derive's units (vega per point, theta per day); `revalue`, a book across spot shocks with strike volatility held (`add-option-pricing`) | the previous reference implementation of Black-76 |
 | `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
 | `valuation` | a book's exposure by factor and leg (spot, perpetual, options' delta) with its net and the gross before netting, a holding with no price named; greeks in USD; the options' 1-day gamma loss at 99% and vega loss; an expiry's discount implied by its options' marks (`consolidate-valuation`) | galata-datawatch's galata-risk |

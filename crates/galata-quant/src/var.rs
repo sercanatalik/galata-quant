@@ -88,6 +88,43 @@ pub fn components(sigma: &DMatrix<f64>, w: &[f64], z: f64) -> Result<Vec<Compone
         .collect())
 }
 
+/// One group of exposures' VaR (`add-strategy-risk`): a strategy's, say.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grouped {
+    /// Its VaR as if it were the whole book: z·√(gᵀΣg).
+    pub alone: f64,
+    /// Its component of the book's VaR: z·(gᵀΣw)/√(wᵀΣw); negative when it
+    /// hedges the rest. The groups' shares sum to the book's VaR when the
+    /// groups sum to the book.
+    pub share: f64,
+}
+
+/// **Each group's VaR alone and its share of the book's**, under one
+/// covariance: `total` is the book's exposures and each group a part of it,
+/// all in the same factor order. Refused where [`parametric`] would be, for
+/// the book or for a group. A book with no variance has none to share: every
+/// share is zero.
+pub fn grouped(
+    sigma: &DMatrix<f64>,
+    total: &[f64],
+    groups: &[Vec<f64>],
+    z: f64,
+) -> Result<Vec<Grouped>, Refused> {
+    let (q, sw) = quad(sigma, total)?;
+    let sp = q.sqrt();
+    groups
+        .iter()
+        .map(|g| {
+            let (qg, _) = quad(sigma, g)?;
+            let g = DVector::from_column_slice(g);
+            Ok(Grouped {
+                alone: z * qg.sqrt(),
+                share: if sp > 0.0 { z * g.dot(&sw) / sp } else { 0.0 },
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +193,68 @@ mod tests {
                 .unwrap_err()
                 .reason
                 .contains("cannot weigh")
+        );
+    }
+
+    #[test]
+    fn two_strategies_on_one_factor() {
+        // BTC alone at a 2% daily volatility: the book +40,000, `trend`
+        // +60,000, `carry` -20,000.
+        let sigma = DMatrix::from_element(1, 1, 0.02 * 0.02);
+        let book = parametric(&sigma, &[40_000.0], Z99).unwrap();
+        let g = grouped(&sigma, &[40_000.0], &[vec![60_000.0], vec![-20_000.0]], Z99).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9 * b.abs().max(1.0);
+        assert!(near(g[0].alone, 1.5 * book) && near(g[1].alone, 0.5 * book));
+        assert!(near(g[0].share, 1.5 * book) && near(g[1].share, -0.5 * book));
+    }
+
+    #[test]
+    fn the_shares_sum_to_the_books_var_and_one_factor_groups_are_components() {
+        let sigma = cov3();
+        let mut state = 7u64;
+        let mut next = || {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((state >> 33) % 20_001) as f64 - 10_000.0
+        };
+        for _ in 0..200 {
+            let parts: Vec<Vec<f64>> = (0..4).map(|_| vec![next(), next(), next()]).collect();
+            let total: Vec<f64> = (0..3).map(|i| parts.iter().map(|p| p[i]).sum()).collect();
+            let book = parametric(&sigma, &total, Z99).unwrap();
+            let sum: f64 = grouped(&sigma, &total, &parts, Z99)
+                .unwrap()
+                .iter()
+                .map(|g| g.share)
+                .sum();
+            assert!(
+                (sum - book).abs() <= 1e-9 * book.max(1.0),
+                "{sum} != {book}"
+            );
+        }
+        let w = [1_000.0, -500.0, 2_000.0];
+        let unit = |i: usize| {
+            let mut g = vec![0.0; 3];
+            g[i] = w[i];
+            g
+        };
+        let g = grouped(&sigma, &w, &[unit(0), unit(1), unit(2)], Z99).unwrap();
+        let c = components(&sigma, &w, Z99).unwrap();
+        for i in 0..3 {
+            assert!((g[i].share - c[i].component).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn grouped_is_refused_where_parametric_is() {
+        let bad = DMatrix::from_element(1, 1, -1.0);
+        assert!(grouped(&bad, &[1.0], &[vec![1.0]], Z99).is_err());
+        assert!(grouped(&cov3(), &[1.0, 2.0], &[vec![1.0, 2.0]], Z99).is_err());
+        // No variance: no share.
+        let zero = DMatrix::zeros(1, 1);
+        assert_eq!(
+            grouped(&zero, &[0.0], &[vec![0.0]], Z99).unwrap()[0].share,
+            0.0
         );
     }
 }
