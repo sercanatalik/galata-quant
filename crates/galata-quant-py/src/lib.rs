@@ -15,7 +15,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quant::{
-    ewma as q_ewma, joint as q_joint, matrix as q_matrix, option as q_option,
+    ewma as q_ewma, har as q_har, joint as q_joint, matrix as q_matrix, option as q_option,
     valuation as q_valuation, var as q_var,
 };
 
@@ -497,6 +497,67 @@ fn valuation_implied_discount(
     Ok(q_valuation::implied_discount(&options, floor))
 }
 
+/// HAR or HARQ forecasts of realized variance from every origin `first ..`
+/// of `rv`, at each of `horizons`: galata-research's `gr.models.vol.har` on
+/// an expanding window refitted at every origin, with its arguments' names.
+/// `rv` and `rq` are one ticker's whole buckets in order (`rq` is read by
+/// `harq` alone); `first` is the row of the first origin, where research
+/// passes a `split` instant. Returns `origin, h, variance, cum_variance,
+/// filtered`, one entry per origin and horizon.
+#[pyfunction]
+#[pyo3(signature = (rv, rq = None, *, model = "har", first, horizons = vec![1], lags = (1, 7, 30), min_obs = 250))]
+#[allow(clippy::too_many_arguments)]
+fn har<'py>(
+    py: Python<'py>,
+    rv: PyReadonlyArray1<'py, f64>,
+    rq: Option<PyReadonlyArray1<'py, f64>>,
+    model: &str,
+    first: usize,
+    horizons: Vec<usize>,
+    lags: (usize, usize, usize),
+    min_obs: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let model = q_har::Model::named(model).map_err(refused)?;
+    let rv = rv.as_array().to_vec();
+    let rq = rq.map(|q| q.as_array().to_vec()).unwrap_or_default();
+    let rows = q_har::walk(
+        model,
+        &rv,
+        &rq,
+        first,
+        &horizons,
+        [lags.0, lags.1, lags.2],
+        min_obs,
+    )
+    .map_err(refused)?;
+    let out = PyDict::new(py);
+    let column = |f: fn(&q_har::Forecast) -> f64| -> Vec<f64> { rows.iter().map(f).collect() };
+    out.set_item(
+        "origin",
+        rows.iter()
+            .map(|r| r.origin as i64)
+            .collect::<Vec<_>>()
+            .into_pyarray(py),
+    )?;
+    out.set_item(
+        "h",
+        rows.iter()
+            .map(|r| r.h as i64)
+            .collect::<Vec<_>>()
+            .into_pyarray(py),
+    )?;
+    out.set_item("variance", column(|r| r.variance).into_pyarray(py))?;
+    out.set_item("cum_variance", column(|r| r.cum_variance).into_pyarray(py))?;
+    out.set_item(
+        "filtered",
+        rows.iter()
+            .map(|r| r.filtered)
+            .collect::<Vec<_>>()
+            .into_pyarray(py),
+    )?;
+    Ok(out)
+}
+
 /// Galata's proven calculations, computed in Rust (`galata-quant`).
 #[pymodule]
 fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -538,6 +599,7 @@ fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(parametric_var, m)?,
         wrap_pyfunction!(component_var, m)?,
         wrap_pyfunction!(grouped_var, m)?,
+        wrap_pyfunction!(har, m)?,
     ] {
         m.add_function(f)?;
     }

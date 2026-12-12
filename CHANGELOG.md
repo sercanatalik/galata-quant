@@ -6,6 +6,46 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+
+- **The realized-variance forecast** (`port-realvol-to-rust`): what
+  galata-datawatch's `realvol` signal computed in Python. Held to that Python
+  on seeded synthetic fixtures (`testdata/signals/realized.json` and
+  `har.json`, written by galata-research's
+  `scripts/write_quant_signal_fixtures.py`; nothing recorded is in them).
+  - `realized::bucket`: a bucket's realized variance, its two semivariances
+    and its quarticity from the returns inside it, and none of them for a
+    bucket that does not hold every return it should.
+  - `matrix::least_squares`: the least-squares fit of a design of full column
+    rank, by Householder QR with column pivoting. A rank-deficient design is
+    refused, never answered with a minimum-norm solution. `matrix::condition`
+    and `matrix::condition_scaled` are a design's condition number as it is
+    and with each column scaled to unit length.
+  - `har`: HAR and HARQ forecasts of realized variance on the walk-forward
+    schedule (`walk`): an expanding window refitted at every origin, one
+    direct regression per horizon for the h-th bucket and for the sum over
+    the h, a row training horizon h only once its whole target has closed,
+    and a forecast outside its training targets' range replaced by their
+    mean and marked `filtered`. `training_design` is the design a refit
+    fits, `trailing_mean` its weekly and monthly columns, `qlike` the loss a
+    forecast is judged by. The other variants of galata-research's `har`
+    (SHAR, the jump models, weighted least squares, a rolling window, a refit
+    every k origins) are not ported: no signal uses them.
+  - `galata_quant.har` in the Python bindings: NumPy in, a dict of arrays
+    out, with `gr.models.vol.har`'s argument names and the row of the first
+    origin where it takes a split instant.
+
+  **How closely a forecast agrees with the Python.** The oracle solves with
+  an SVD and this with a pivoted QR. On the fixtures the largest difference
+  in a forecast is 5.5e-14 relative. The designs' condition numbers are near
+  1e7 as they are, which is mostly units (an intercept of 1 beside an RV near
+  1e-4), and near 20 with each column scaled to unit length; a forecast is
+  held to 100 times the second times machine precision, no tighter than
+  1e-12 and no looser than 1e-8. Realized measures and QLIKE are sums and are
+  held to 1e-12.
+
 ## [0.6.0]
 
 ### Added

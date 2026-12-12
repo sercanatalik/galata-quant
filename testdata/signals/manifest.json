@@ -4,11 +4,14 @@
   "writer": "galata-research scripts/write_quant_signal_fixtures.py, run with galata-datawatch py/signals' interpreter",
   "inputs": "synthetic, seeded; nothing recorded",
   "tolerance_relative": 1e-12,
+  "tolerance_fitted": "har's forecasts: 100 x the case's condition number with columns scaled to unit length x 2.2e-16, no tighter than 1e-12 and no looser than 1e-8",
   "fixtures": [
+    "har",
     "jumps",
     "leadlag",
     "liquidity",
     "moments",
+    "realized",
     "robust"
   ]
 }
