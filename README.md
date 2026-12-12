@@ -42,9 +42,11 @@ Slice 1, the covariance that needs no optimiser (`add-galata-quant`):
 | `option` | Black-76 on a forward: value discounted, greeks of the undiscounted price in Derive's units (vega per point, theta per day); `revalue`, a book across spot shocks with strike volatility held (`add-option-pricing`) | the previous reference implementation of Black-76 |
 | `matrix` | beta to a reference, absorption ratio, surprise (Mahalanobis, χ² percentile, magnitude, correlation), turbulence | galata-datawatch `py/signals/matrix.py` |
 | `valuation` | a book's exposure by factor and leg (spot, perpetual, options' delta) with its net and the gross before netting, a holding with no price named; greeks in USD; the options' 1-day gamma loss at 99% and vega loss; an expiry's discount implied by its options' marks (`consolidate-valuation`) | galata-datawatch's galata-risk |
+| `realized` | a bucket's realized variance, semivariances and quarticity from its returns; nothing for a bucket short of a return (`port-realvol-to-rust`) | galata-research `timeseries.realized_from` |
+| `har` | HAR and HARQ forecasts of realized variance, walk-forward, with the insanity filter; QLIKE; fitted by `matrix::least_squares` (pivoted QR, a rank-deficient design refused) | galata-research `models.vol.har` |
 
 Later slices: fitted volatility (GARCH-t, GJR-t) and correlation (CCC, DCC),
-VaR and its backtests, HARQ, then the microstructure measures.
+VaR and its backtests.
 
 ## Equivalence
 

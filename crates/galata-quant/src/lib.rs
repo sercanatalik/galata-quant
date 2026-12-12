@@ -40,8 +40,17 @@
 //! - [`leadlag`]: the shifted Hayashi–Yoshida correlation and its summary;
 //! - [`liquidity`]: order-flow imbalance and its fit, trade flow, effective
 //!   spread and impact, Amihud.
+//!
+//! The realized-variance forecast (0.7.0, `port-realvol-to-rust`), held to its
+//! Python on seeded synthetic fixtures (`testdata/signals/`):
+//!
+//! - [`realized`]: a bucket's realized variance, semivariances and
+//!   quarticity, for a bucket that holds every return it should;
+//! - [`har`]: HAR and HARQ forecasts on the walk-forward schedule, with the
+//!   insanity filter, and QLIKE; `matrix::least_squares` is what fits them.
 
 pub mod ewma;
+pub mod har;
 pub mod joint;
 pub mod jumps;
 pub mod leadlag;
@@ -49,6 +58,7 @@ pub mod liquidity;
 pub mod matrix;
 pub mod moments;
 pub mod option;
+pub mod realized;
 mod refused;
 pub mod robust;
 pub mod valuation;

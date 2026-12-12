@@ -16,6 +16,15 @@
 //! - **Turbulence**, historical (Kritzman and Li 2010): the last row of a
 //!   sample against that sample's own mean and covariance, and the share of
 //!   the sample's rows at or under it.
+//!
+//! And one thing that is not read from a Σ (`port-realvol-to-rust`):
+//!
+//! - **Least squares**, by Householder QR with column pivoting (Golub and
+//!   Van Loan, *Matrix Computations*, §5.4.2): the β minimising ‖Xβ − y‖ for a
+//!   design of full column rank. A design that is not is refused: a
+//!   minimum-norm answer is one nobody chose. Its condition number is there
+//!   to be measured, with the columns' units taken out: two solvers agree on
+//!   a fitted value to about that number times machine precision.
 
 use nalgebra::{DMatrix, DVector};
 use statrs::distribution::{ChiSquared, ContinuousCDF};
@@ -153,6 +162,117 @@ pub fn turbulence(values: &[f64], rows: usize, width: usize) -> Result<(f64, f64
     Ok((last, at_or_under as f64 / rows as f64))
 }
 
+/// The β minimising ‖Xβ − y‖₂, for a design of full column rank.
+///
+/// Householder QR with column pivoting. Column k of the reduced design is
+/// taken as dependent on those before it when its remaining norm is at or
+/// under max(rows, columns)·ε times the largest column's: the design then
+/// has rank k and is refused. So is one with fewer rows than columns, and a
+/// value that is not finite.
+pub fn least_squares(x: &DMatrix<f64>, y: &[f64]) -> Result<Vec<f64>, Refused> {
+    let (m, n) = (x.nrows(), x.ncols());
+    if y.len() != m {
+        return Err(Refused::new(format!(
+            "the design has {m} rows and the target {}",
+            y.len()
+        )));
+    }
+    if n == 0 || m < n {
+        return Err(Refused::new(format!(
+            "{m} rows cannot fit {n} coefficients"
+        )));
+    }
+    if x.iter().chain(y.iter()).any(|v| !v.is_finite()) {
+        return Err(Refused::new(
+            "the design or the target holds a value that is not finite",
+        ));
+    }
+    let mut a: Vec<Vec<f64>> = (0..n)
+        .map(|j| x.column(j).iter().copied().collect())
+        .collect();
+    let mut b = y.to_vec();
+    let mut perm: Vec<usize> = (0..n).collect();
+    let tolerance = m.max(n) as f64 * f64::EPSILON;
+    let mut largest = 0.0;
+    for k in 0..n {
+        // The remaining column with the largest norm below row k comes next.
+        let norm = |c: &Vec<f64>| c[k..].iter().map(|v| v * v).sum::<f64>().sqrt();
+        let (p, len) = (k..n)
+            .map(|j| (j, norm(&a[j])))
+            .fold((k, -1.0), |best, c| if c.1 > best.1 { c } else { best });
+        if k == 0 {
+            largest = len;
+        }
+        if len <= tolerance * largest {
+            return Err(Refused::new(format!(
+                "the design has rank {k}, under its {n} columns"
+            )));
+        }
+        a.swap(k, p);
+        perm.swap(k, p);
+        // The reflection that takes column k's tail to (alpha, 0, …, 0).
+        let alpha = if a[k][k] > 0.0 { -len } else { len };
+        let mut v = a[k][k..].to_vec();
+        v[0] -= alpha;
+        let vv: f64 = v.iter().map(|t| t * t).sum();
+        let reflect = |c: &mut [f64]| {
+            let dot: f64 = v.iter().zip(c[k..].iter()).map(|(p, q)| p * q).sum();
+            let f = 2.0 * dot / vv;
+            for (q, p) in c[k..].iter_mut().zip(v.iter()) {
+                *q -= f * p;
+            }
+        };
+        for column in a.iter_mut().skip(k + 1) {
+            reflect(column);
+        }
+        reflect(&mut b);
+        a[k][k] = alpha;
+        for below in a[k][k + 1..].iter_mut() {
+            *below = 0.0;
+        }
+    }
+    // R z = (Qᵀy)'s first n entries, from the last row up; β is z unpermuted.
+    let mut z = vec![0.0; n];
+    for k in (0..n).rev() {
+        let known: f64 = (k + 1..n).map(|j| a[j][k] * z[j]).sum();
+        z[k] = (b[k] - known) / a[k][k];
+    }
+    let mut beta = vec![0.0; n];
+    for (k, column) in perm.iter().enumerate() {
+        beta[*column] = z[k];
+    }
+    Ok(beta)
+}
+
+/// A design's 2-norm condition number with each column scaled to unit
+/// length: what is left of `condition` when the columns' units are taken
+/// out. An intercept of 1 beside a regressor near 1e-4 gives a large
+/// `condition` and says nothing about how well the fit is determined; this
+/// is within √columns of the least any column scaling reaches (van der Sluis
+/// 1969), and is the number two solvers' agreement on a fitted value is
+/// measured against. Infinite with a column of zeros.
+pub fn condition_scaled(x: &DMatrix<f64>) -> f64 {
+    let mut scaled = x.clone();
+    for mut column in scaled.column_iter_mut() {
+        let length = column.norm();
+        if length == 0.0 || !length.is_finite() {
+            return f64::INFINITY;
+        }
+        column /= length;
+    }
+    condition(&scaled)
+}
+
+/// A design's 2-norm condition number: its largest singular value over its
+/// smallest. Infinite for a design without full column rank.
+pub fn condition(x: &DMatrix<f64>) -> f64 {
+    let s = x.clone().svd(false, false).singular_values;
+    let (hi, lo) = s.iter().fold((0.0f64, f64::INFINITY), |(hi, lo), v| {
+        (hi.max(*v), lo.min(*v))
+    });
+    if lo > 0.0 { hi / lo } else { f64::INFINITY }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +322,105 @@ mod tests {
         assert_eq!(
             mahalanobis(&[1.0, 2.0], &s).unwrap_err().reason,
             "the covariance matrix is not positive definite"
+        );
+    }
+    #[test]
+    fn least_squares_recovers_a_known_solution() {
+        // y = 2 − 3a + 0.5b exactly, on six rows.
+        let rows: [(f64, f64); 6] = [
+            (1.0, 2.0),
+            (2.0, -1.0),
+            (3.0, 4.0),
+            (-1.0, 0.5),
+            (0.0, 7.0),
+            (5.0, 5.0),
+        ];
+        let x = DMatrix::from_fn(6, 3, |i, j| [1.0, rows[i].0, rows[i].1][j]);
+        let y: Vec<f64> = rows.iter().map(|(a, b)| 2.0 - 3.0 * a + 0.5 * b).collect();
+        let beta = least_squares(&x, &y).unwrap();
+        for (got, want) in beta.iter().zip([2.0, -3.0, 0.5]) {
+            assert!((got - want).abs() < 1e-13, "{got} against {want}");
+        }
+    }
+
+    #[test]
+    fn least_squares_leaves_a_residual_orthogonal_to_the_design() {
+        // Five near-collinear columns, as a day's RV beside its own means.
+        let m = 120;
+        let base: Vec<f64> = (0..m)
+            .map(|i| 1e-4 * (1.0 + (i as f64 * 0.37).sin().abs()))
+            .collect();
+        let mean = |i: usize, w: usize| {
+            base[i.saturating_sub(w - 1)..=i].iter().sum::<f64>() / (i.min(w - 1) + 1) as f64
+        };
+        let x = DMatrix::from_fn(m, 5, |i, j| match j {
+            0 => 1.0,
+            1 => base[i],
+            2 => base[i] * (1.0 + 1e-3 * (i as f64).cos()),
+            3 => mean(i, 7),
+            _ => mean(i, 30),
+        });
+        let y: Vec<f64> = (0..m)
+            .map(|i| base[(i + 1) % m] + 1e-6 * (i as f64 * 1.3).sin())
+            .collect();
+        let beta = least_squares(&x, &y).unwrap();
+        let fitted = &x * DVector::from_column_slice(&beta);
+        let residual = DVector::from_column_slice(&y) - fitted;
+        // Xᵀ(y − Xβ) = 0 at the minimum, to rounding against each column's scale.
+        for j in 0..5 {
+            let column = x.column(j);
+            let slack = column.norm() * DVector::from_column_slice(&y).norm() * 1e-12;
+            assert!(column.dot(&residual).abs() <= slack, "column {j}");
+        }
+        // Mostly its columns' units: an intercept of 1 beside values near 1e-4.
+        assert!(
+            condition(&x) > 1e4,
+            "the design is meant to be ill-conditioned"
+        );
+        assert!(condition_scaled(&x) < condition(&x) / 10.0);
+    }
+
+    #[test]
+    fn a_rank_deficient_design_is_refused() {
+        // The third column is the sum of the first two.
+        let x = DMatrix::from_fn(8, 3, |i, j| {
+            let (a, b) = (i as f64, (i * i) as f64);
+            [a, b, a + b][j]
+        });
+        let e = least_squares(&x, &[1.0; 8]).unwrap_err();
+        assert_eq!(e.reason, "the design has rank 2, under its 3 columns");
+        assert!(condition(&x) > 1e12);
+    }
+
+    #[test]
+    fn least_squares_refuses_what_it_cannot_fit() {
+        let x = DMatrix::from_row_slice(2, 3, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        assert_eq!(
+            least_squares(&x, &[1.0, 2.0]).unwrap_err().reason,
+            "2 rows cannot fit 3 coefficients"
+        );
+        let x = DMatrix::from_row_slice(3, 1, &[1.0, f64::NAN, 3.0]);
+        assert_eq!(
+            least_squares(&x, &[1.0, 2.0, 3.0]).unwrap_err().reason,
+            "the design or the target holds a value that is not finite"
+        );
+        let x = DMatrix::from_row_slice(3, 1, &[1.0, 2.0, 3.0]);
+        assert_eq!(
+            least_squares(&x, &[1.0, 2.0]).unwrap_err().reason,
+            "the design has 3 rows and the target 2"
+        );
+    }
+
+    #[test]
+    fn the_identity_is_perfectly_conditioned() {
+        assert_eq!(condition(&DMatrix::<f64>::identity(3, 3)), 1.0);
+        // Units alone: scaling a column changes one number and not the other.
+        let x = DMatrix::from_row_slice(3, 2, &[1.0, 0.0, 0.0, 1e-6, 0.0, 0.0]);
+        assert!((condition(&x) - 1e6).abs() < 1e-3);
+        assert!((condition_scaled(&x) - 1.0).abs() < 1e-12);
+        assert_eq!(
+            condition_scaled(&DMatrix::<f64>::zeros(3, 2)),
+            f64::INFINITY
         );
     }
 }

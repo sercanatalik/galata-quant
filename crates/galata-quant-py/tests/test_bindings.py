@@ -207,3 +207,35 @@ def test_grouped_var_shares_sum_to_the_books():
     assert all(alone >= 0 for alone, _ in grouped)
     with pytest.raises(gq.Refused):
         gq.grouped_var(sigma, total, [[1.0]])
+
+
+def har_cases():
+    return json.loads((TESTDATA / "signals" / "har.json").read_text())["cases"]
+
+
+def test_har_from_python_is_what_galata_research_forecast():
+    """One synthetic series: the fixture holds gr.models.vol.har's answer for it (galata-research at the manifest's commit)."""
+    case = next(c for c in har_cases() if c["name"] == "harq at the minimum")
+    out = gq.har(np.array(case["rv"]), np.array(case["rq"]), model="harq", first=case["first"], horizons=case["horizons"], min_obs=case["min_obs"])
+    theirs = case["ok"]
+    assert out["origin"].tolist() == [r["origin"] for r in theirs]
+    assert out["h"].tolist() == [r["h"] for r in theirs]
+    assert out["filtered"].tolist() == [r["filtered"] for r in theirs]
+    # Loose here: the number is held to its tolerance in Rust (tests/realvol_equivalence.rs).
+    np.testing.assert_allclose(out["variance"], [r["variance"] for r in theirs], rtol=1e-8)
+    np.testing.assert_allclose(out["cum_variance"], [r["cum_variance"] for r in theirs], rtol=1e-8)
+
+
+def test_har_needs_no_quarticity_and_says_when_a_forecast_was_replaced():
+    case = next(c for c in har_cases() if c["name"] == "har filtered")
+    out = gq.har(np.array(case["rv"]), first=case["first"], min_obs=case["min_obs"])
+    assert out["filtered"].tolist() == [True] and out["h"].tolist() == [1]
+    assert out["variance"][0] > 0
+
+
+def test_a_har_refusal_carries_the_crates_reason():
+    case = next(c for c in har_cases() if c["name"] == "one row short")
+    with pytest.raises(gq.Refused, match="the first refit trains on 99 buckets, under min_obs=100"):
+        gq.har(np.array(case["rv"]), np.array(case["rq"]), model="harq", first=case["first"], horizons=case["horizons"], min_obs=case["min_obs"])
+    with pytest.raises(gq.Refused, match="model='shar' is not one of har, harq"):
+        gq.har(np.array(case["rv"]), model="shar", first=150)
