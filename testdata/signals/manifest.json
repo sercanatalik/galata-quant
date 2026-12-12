@@ -1,0 +1,14 @@
+{
+  "galata_research": "187c56b015fdf29f618d9e1e85276de92f4f0129",
+  "polars": "1.44.2",
+  "writer": "galata-research scripts/write_quant_signal_fixtures.py, run with galata-datawatch py/signals' interpreter",
+  "inputs": "synthetic, seeded; nothing recorded",
+  "tolerance_relative": 1e-12,
+  "fixtures": [
+    "jumps",
+    "leadlag",
+    "liquidity",
+    "moments",
+    "robust"
+  ]
+}

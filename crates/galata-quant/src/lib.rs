@@ -28,12 +28,29 @@
 //! - [`valuation`]: a book's exposure by factor and leg with its gross, greeks
 //!   in USD, the options' stress losses and an expiry's implied discount,
 //!   moved from galata-risk (0.4.0, `consolidate-valuation`).
+//!
+//! The signals' arithmetic (0.6.0, `port-ten-signals-to-rust`), each held to
+//! the Python it replaces on seeded synthetic fixtures (`testdata/signals/`):
+//!
+//! - [`robust`]: the median and MAD behind a robust z, a quantile by nearest
+//!   rank, and means and quantiles weighted by how long a value stood;
+//! - [`moments`]: realized variance, skewness and kurtosis;
+//! - [`jumps`]: the bipower jump share and its statistic, Lee and Mykland's
+//!   test and the periodicity factor it divides by;
+//! - [`leadlag`]: the shifted Hayashi–Yoshida correlation and its summary;
+//! - [`liquidity`]: order-flow imbalance and its fit, trade flow, effective
+//!   spread and impact, Amihud.
 
 pub mod ewma;
 pub mod joint;
+pub mod jumps;
+pub mod leadlag;
+pub mod liquidity;
 pub mod matrix;
+pub mod moments;
 pub mod option;
 mod refused;
+pub mod robust;
 pub mod valuation;
 pub mod var;
 

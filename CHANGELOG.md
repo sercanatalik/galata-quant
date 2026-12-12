@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0]
+
+### Added
+
+- **The signals' arithmetic** (`port-ten-signals-to-rust`): what
+  galata-datawatch's ten signal calculators without a fitted model computed
+  in Python, as pure functions over slices. Each is held to that Python on
+  seeded synthetic fixtures (`testdata/signals/`, written by galata-research's
+  `scripts/write_quant_signal_fixtures.py`; nothing recorded is in them), a
+  number to 1e-12 relative, a count, a flag and a refusal's words exactly.
+  - `robust`: the median and the scaled MAD behind a robust z (none when the
+    MAD is zero), the share of a sample below a value, a quantile by nearest
+    rank (a rank between two values takes the upper, as polars does), and the
+    mean, winsorised mean and two quantiles weighted by how long a value
+    stood.
+  - `moments::realized`: realized variance, skewness and kurtosis of a
+    period's returns; no skewness or kurtosis under a minimum count or with
+    no variance.
+  - `jumps`: Huang and Tauchen's relative jump and its ratio statistic
+    (`ratio`), Boudt, Croux and Laurent's periodicity factor by slot of the
+    day (`periodicity`), Lee and Mykland's test by their Gumbel rule
+    (`lee_mykland`, `gumbel_threshold`, `window`), and a fixed-parameter
+    Hawkes intensity (`intensity`).
+  - `leadlag`: the shifted Hayashi–Yoshida correlation over a lag grid
+    (`ticks`, `curve`) and its lead, correlation at zero and lead-lag ratio
+    (`summary`).
+  - `liquidity`: order-flow imbalance by bucket (`ofi`) and the fit of a
+    bucket's return on it (`impact`), signed trade flow by bucket (`flow`),
+    Amihud's illiquidity over it (`amihud`), and each trade's effective
+    spread and later price impact (`effective`).
+
+  Not in the Python bindings: galata-research keeps its own implementations
+  of these for now, and they are this crate's oracle.
+
 ## [0.5.0]
 
 ### Added
