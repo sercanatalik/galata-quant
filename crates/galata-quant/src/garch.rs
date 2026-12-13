@@ -251,24 +251,21 @@ pub fn terms(
     }
 }
 
-/// What arch starts its search from: the mean of y, the best of its grid of
-/// (α, γ, persistence) by a normal likelihood, and for t, ν from the
-/// kurtosis of the residuals that grid point standardises.
-pub fn starting_values(spec: Spec, y: &[f64]) -> Vec<f64> {
-    let mean = sum::mean(y);
-    let resids: Vec<f64> = y.iter().map(|v| v - mean).collect();
-    let bc = backcast(&resids);
-    let bounds = variance_bounds(&resids);
+/// arch's grid of starts for the variance: (α, γ, persistence) over
+/// {0.01, 0.05, 0.1, 0.2}² × {0.5, 0.7, 0.9, 0.98}, each with its normal
+/// log-likelihood, in arch's order. A GARCH ignores γ, so its 64 points are
+/// 16 distinct ones, each four times.
+fn grid(spec: Spec, resids: &[f64], bc: f64, bounds: &[[f64; 2]]) -> Vec<(f64, Vec<f64>)> {
     let squares: Vec<f64> = resids.iter().map(|r| r.abs().powi(2)).collect();
     let target = sum::mean(&squares);
     let squares2: Vec<f64> = resids.iter().map(|r| r * r).collect();
     let scale = sum::mean(&squares2) / target.powf(1.0);
     let target = target * scale.powf(1.0);
-    let grid = [0.01, 0.05, 0.1, 0.2];
+    let alphas = [0.01, 0.05, 0.1, 0.2];
     let abg = [0.5, 0.7, 0.9, 0.98];
-    let mut best: Option<(f64, Vec<f64>)> = None;
-    for &alpha in &grid {
-        for &gamma in &grid {
+    let mut out = Vec::with_capacity(64);
+    for &alpha in &alphas {
+        for &gamma in &alphas {
             for &persistence in &abg {
                 let mut agb = persistence;
                 let mut sv = vec![(1.0 - agb) * target; spec.vol_len()];
@@ -280,7 +277,7 @@ pub fn starting_values(spec: Spec, y: &[f64]) -> Vec<f64> {
                 }
                 let last = sv.len() - 1;
                 sv[last] = agb;
-                let s2 = variance(spec.model, &sv, &resids, bc, &bounds);
+                let s2 = variance(spec.model, &sv, resids, bc, bounds);
                 let lls: Vec<f64> = resids
                     .iter()
                     .zip(&s2)
@@ -288,19 +285,27 @@ pub fn starting_values(spec: Spec, y: &[f64]) -> Vec<f64> {
                         -0.5 * ((2.0 * std::f64::consts::PI).ln() + s.ln() + e.powi(2) / s)
                     })
                     .collect();
-                let llf = sum::pairwise(&lls);
-                // np.argmax: the first of equal values.
-                if best.as_ref().is_none_or(|(b, _)| llf > *b) {
-                    best = Some((llf, sv));
-                }
+                out.push((sum::pairwise(&lls), sv));
             }
         }
     }
-    let sv = best.expect("a grid").1;
+    out
+}
+
+/// A full start from a grid point: μ, the point, and for t, ν from the
+/// kurtosis of the residuals that point standardises.
+fn start_at(
+    spec: Spec,
+    mean: f64,
+    sv: &[f64],
+    resids: &[f64],
+    bc: f64,
+    bounds: &[[f64; 2]],
+) -> Vec<f64> {
     let mut start = vec![mean];
-    start.extend_from_slice(&sv);
+    start.extend_from_slice(sv);
     if spec.dist == Dist::StudentsT {
-        let s2 = variance(spec.model, &sv, &resids, bc, &bounds);
+        let s2 = variance(spec.model, sv, resids, bc, bounds);
         let std: Vec<f64> = resids.iter().zip(&s2).map(|(e, s)| e / s.sqrt()).collect();
         let k = kurtosis(&std);
         let nu = if k > 3.75 {
@@ -311,6 +316,39 @@ pub fn starting_values(spec: Spec, y: &[f64]) -> Vec<f64> {
         start.push(nu.max(4.0));
     }
     start
+}
+
+/// What arch starts its search from: the mean of y, the best of its grid of
+/// (α, γ, persistence) by a normal likelihood, and for t, ν from the
+/// kurtosis of the residuals that grid point standardises.
+pub fn starting_values(spec: Spec, y: &[f64]) -> Vec<f64> {
+    starts(spec, y, 1).remove(0)
+}
+
+/// The `k` best distinct starts of arch's grid by its normal likelihood,
+/// best first; the first is arch's own start (np.argmax: the first of equal
+/// values).
+pub fn starts(spec: Spec, y: &[f64], k: usize) -> Vec<Vec<f64>> {
+    let mean = sum::mean(y);
+    let resids: Vec<f64> = y.iter().map(|v| v - mean).collect();
+    let bc = backcast(&resids);
+    let bounds = variance_bounds(&resids);
+    let mut points = grid(spec, &resids, bc, &bounds);
+    // Stable: equal likelihoods keep arch's order.
+    points.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut chosen: Vec<Vec<f64>> = Vec::new();
+    for (_, sv) in points {
+        if chosen.len() == k {
+            break;
+        }
+        if !chosen.contains(&sv) {
+            chosen.push(sv);
+        }
+    }
+    chosen
+        .iter()
+        .map(|sv| start_at(spec, mean, sv, &resids, bc, &bounds))
+        .collect()
 }
 
 /// scipy's `stats.kurtosis(fisher=False)`: m4 / m2², moments about the mean.
@@ -467,8 +505,15 @@ fn from_params(spec: Spec, p: &[f64]) -> Vec<f64> {
     theta
 }
 
-/// Fit `spec` to `y`. Fewer than `min_obs` returns, or a value that is not
-/// finite, is refused.
+/// How many of arch's grid points a fit starts from: its own best and the
+/// next best distinct ones. The likelihood can have more than one optimum on
+/// the persistence-one boundary: measured 2026-12-13 on 4h ETH, one start
+/// reached α 0.16, β 0.84 and arch's α 0.066, β 0.934, 0.18 higher.
+pub const STARTS: usize = 6;
+
+/// Fit `spec` to `y` from the `STARTS` best points of arch's grid, keeping
+/// the highest likelihood. Fewer than `min_obs` returns, or a value that is
+/// not finite, is refused.
 pub fn fit(spec: Spec, y: &[f64], min_obs: usize) -> Result<Fit, Refused> {
     if y.len() < min_obs {
         return Err(Refused::new(format!(
@@ -486,7 +531,8 @@ pub fn fit(spec: Spec, y: &[f64], min_obs: usize) -> Result<Fit, Refused> {
         return Err(Refused::new(format!("return {i} is not a finite number")));
     }
     let (bc, bounds) = presample(y);
-    let start = starting_values(spec, y);
+    let starts = starts(spec, y, STARTS);
+    let start = starts[0].clone();
     let mean = start[0];
     let resids: Vec<f64> = y.iter().map(|v| v - mean).collect();
     let v = sum::mean(&resids.iter().map(|r| r.abs().powi(2)).collect::<Vec<_>>());
@@ -511,11 +557,19 @@ pub fn fit(spec: Spec, y: &[f64], min_obs: usize) -> Result<Fit, Refused> {
             f64::INFINITY
         }
     };
-    let mut theta0 = from_params(spec, &start);
-    for i in 0..theta0.len() {
-        theta0[i] = theta0[i].clamp(lower[i], upper[i]);
+    // From each start, the lowest −ℓ kept; on a tie the earlier start.
+    let mut found: Option<optimise::Minimum> = None;
+    for from in &starts {
+        let mut theta0 = from_params(spec, from);
+        for i in 0..theta0.len() {
+            theta0[i] = theta0[i].clamp(lower[i], upper[i]);
+        }
+        let m = optimise::minimise(&objective, &theta0, &lower, &upper, Options::default());
+        if found.as_ref().is_none_or(|b| m.f < b.f) {
+            found = Some(m);
+        }
     }
-    let found = optimise::minimise(objective, &theta0, &lower, &upper, Options::default());
+    let found = found.expect("at least one start");
     let params = to_params(spec, &found.x);
     let at = filter(spec, &params, y);
     let std_err = std_errors(spec, &params, y)?;
@@ -637,6 +691,25 @@ mod tests {
             let p = to_params(spec, &[0.0, 0.1, 1.0, u1, u2]);
             assert!((spec.persistence(&p) - 1.0).abs() < 1e-15);
             assert!(p[2] >= 0.0 && p[2] + p[3] >= -1e-15 && p[4] >= 0.0);
+        }
+    }
+
+    #[test]
+    fn a_fit_starts_from_archs_start_and_the_next_best_distinct_points() {
+        let y: Vec<f64> = (0..400)
+            .map(|i| ((i * 7919) % 211) as f64 / 50.0 - 2.1)
+            .collect();
+        for model in [Model::Garch, Model::Gjr] {
+            let spec = Spec {
+                model,
+                dist: Dist::StudentsT,
+            };
+            let s = starts(spec, &y, STARTS);
+            assert_eq!(s.len(), STARTS);
+            assert_eq!(s[0], starting_values(spec, &y), "arch's own start first");
+            for (i, a) in s.iter().enumerate() {
+                assert!(s[i + 1..].iter().all(|b| b != a), "distinct");
+            }
         }
     }
 
