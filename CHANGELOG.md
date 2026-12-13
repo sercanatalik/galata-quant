@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1]
+
+### Fixed
+
+- **`garch::fit` starts from six points of arch's grid, not one**, and keeps
+  the highest likelihood (`garch::STARTS`, `garch::starts`). On a 4h series
+  whose likelihood has two optima on the persistence-one boundary, the one
+  start reached α 0.16, β 0.84, 0.18 below arch's α 0.066, β 0.934;
+  from six it reaches arch's (galata-datawatch `design/measured.md`,
+  2026-12-13). The first start is still arch's own, so `starting_values` is
+  unchanged. A fit costs up to six searches.
+- `examples/fit_file.rs`: fit one series from a file, to look at a case.
+
 ## [0.8.0]
 
 ### Added
