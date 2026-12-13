@@ -239,3 +239,61 @@ def test_a_har_refusal_carries_the_crates_reason():
         gq.har(np.array(case["rv"]), np.array(case["rq"]), model="harq", first=case["first"], horizons=case["horizons"], min_obs=case["min_obs"])
     with pytest.raises(gq.Refused, match="model='shar' is not one of har, harq"):
         gq.har(np.array(case["rv"]), model="shar", first=150)
+
+
+def fitted(name):
+    return json.loads((TESTDATA / "fitted" / f"{name}.json").read_text())
+
+
+def test_a_garch_fit_from_python_reaches_archs_likelihood():
+    """The fixture holds arch's fit; galata-quant's must reach its likelihood (held at 1e-12 at given parameters in Rust)."""
+    case = next(c for c in fitted("univariate")["cases"] if c["name"] == "gjr-t")
+    out = gq.garch_fit(np.array(case["y"]), model="gjr", dist="t")
+    assert out["names"] == case["names"]
+    assert out["loglik"] >= case["loglik"] - 1e-6 * len(case["y"])
+    assert len(out["params"]) == len(out["std_err"]) == 6
+    assert out["sigma"].shape == out["z"].shape == (len(case["y"]),)
+    at = gq.garch_filter(np.array(case["y"]), case["params"], model="gjr", dist="t")
+    assert at["loglik"] == pytest.approx(case["loglik"], rel=1e-12)
+    assert at["forecast"] == pytest.approx(case["forecast"], rel=1e-12)
+
+
+def test_forecasts_after_a_fit_cross_the_edge():
+    w = fitted("univariate")["walks"][0]
+    out = gq.garch_forecasts(np.array(w["y"]), w["params"], w["fit_len"], model=w["model"], dist=w["dist"])
+    np.testing.assert_allclose(out, w["forecasts"], rtol=1e-12)
+
+
+def test_a_model_the_crate_does_not_fit_is_refused_by_name():
+    with pytest.raises(gq.Refused, match="model=\"egarch\" is not one galata-quant fits"):
+        gq.garch_fit(np.zeros(600), model="egarch")
+    with pytest.raises(gq.Refused, match="under min_obs=500"):
+        gq.garch_fit(np.full(120, 0.1))
+
+
+def test_the_correlation_step_from_python():
+    f = fitted("correlation")
+    z = np.array(f["z"])
+    ccc = gq.corr_estimate(z, corr="ccc")
+    np.testing.assert_allclose(ccc["qbar"], f["ccc"]["qbar"], rtol=1e-12)
+    assert ccc["a"] == 0.0 and ccc["b"] == 0.0
+    dcc = gq.corr_estimate(z, corr="dcc")
+    assert dcc["loglik"] >= f["dcc_fit"]["loglik"] - 1e-6 * len(z)
+    assert 0 <= dcc["a"] and 0 <= dcc["b"] and dcc["a"] + dcc["b"] < 1
+
+
+def test_seasonal_factors_from_python():
+    f = fitted("seasonal")
+    rows = f["returns"]
+    out = gq.seasonal_hour_of_day(
+        [r["ticker"] for r in rows],
+        np.array([r["ts"] for r in rows], dtype=np.int64),
+        np.array([r["close_ts"] for r in rows], dtype=np.int64),
+        np.array([r["return"] for r in rows]),
+        min(r["ts"] for r in rows),
+        f["fit_end"],
+    )
+    theirs = {(c["ticker"], c["weekday"], c["hour"]): c["factor"] for c in f["factors"]}
+    ours = {(t, w, h): v for t, w, h, v in zip(out["ticker"], out["weekday"], out["hour"], out["factor"])}
+    assert ours.keys() == theirs.keys()
+    np.testing.assert_allclose([ours[k] for k in theirs], list(theirs.values()), rtol=1e-12)

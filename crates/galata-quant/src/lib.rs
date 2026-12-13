@@ -48,8 +48,21 @@
 //!   quarticity, for a bucket that holds every return it should;
 //! - [`har`]: HAR and HARQ forecasts on the walk-forward schedule, with the
 //!   insanity filter, and QLIKE; `matrix::least_squares` is what fits them.
+//!
+//! The fitted covariance (0.8.0, `port-fitted-covariance-to-rust`), held to
+//! arch and galata-research at given parameters on seeded synthetic fixtures
+//! (`testdata/fitted/`), its fits checked to reach theirs:
+//!
+//! - [`optimise`]: bounded limited-memory BFGS;
+//! - [`garch`]: GARCH and GJR under normal or Student-t errors;
+//! - [`corr`]: CCC and DCC, and Σ of the next bar;
+//! - [`seasonal`]: hour-of-day factors;
+//! - [`regime`]: the constancy test, the sequential monitor, FHS VaR and ES;
+//! - [`sum`]: numpy's order of addition.
 
+pub mod corr;
 pub mod ewma;
+pub mod garch;
 pub mod har;
 pub mod joint;
 pub mod jumps;
@@ -57,10 +70,14 @@ pub mod leadlag;
 pub mod liquidity;
 pub mod matrix;
 pub mod moments;
+pub mod optimise;
 pub mod option;
 pub mod realized;
 mod refused;
+pub mod regime;
 pub mod robust;
+pub mod seasonal;
+pub mod sum;
 pub mod valuation;
 pub mod var;
 

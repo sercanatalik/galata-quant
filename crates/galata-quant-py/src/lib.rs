@@ -15,8 +15,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use quant::{
-    ewma as q_ewma, har as q_har, joint as q_joint, matrix as q_matrix, option as q_option,
-    valuation as q_valuation, var as q_var,
+    corr as q_corr, ewma as q_ewma, garch as q_garch, har as q_har, joint as q_joint,
+    matrix as q_matrix, option as q_option, seasonal as q_seasonal, valuation as q_valuation,
+    var as q_var,
 };
 
 create_exception!(
@@ -558,6 +559,215 @@ fn har<'py>(
     Ok(out)
 }
 
+fn garch_spec(model: &str, dist: &str) -> PyResult<q_garch::Spec> {
+    let model = match model {
+        "garch" => q_garch::Model::Garch,
+        "gjr" => q_garch::Model::Gjr,
+        other => {
+            return Err(Refused::new_err(format!(
+                "model={other:?} is not one galata-quant fits: garch, gjr"
+            )));
+        }
+    };
+    let dist = match dist {
+        "normal" => q_garch::Dist::Normal,
+        "t" => q_garch::Dist::StudentsT,
+        other => {
+            return Err(Refused::new_err(format!(
+                "dist={other:?} is not one galata-quant fits: normal, t"
+            )));
+        }
+    };
+    Ok(q_garch::Spec { model, dist })
+}
+
+fn filtered<'py>(
+    py: Python<'py>,
+    out: &Bound<'py, PyDict>,
+    at: &q_garch::Filtered,
+) -> PyResult<()> {
+    out.set_item("loglik", at.loglik)?;
+    out.set_item("sigma", at.sigma.clone().into_pyarray(py))?;
+    out.set_item("z", at.z.clone().into_pyarray(py))?;
+    out.set_item("terms", at.terms.clone().into_pyarray(py))?;
+    out.set_item("forecast", at.forecast)?;
+    Ok(())
+}
+
+/// A constant mean and a (1,1) GARCH or GJR with normal or Student-t errors,
+/// fitted to `y` (returns as arch is given them: research passes returns ×
+/// 100). Returns `names, params, std_err, loglik, sigma, z, terms,
+/// forecast, converged, nobs, start`, in arch's parameter order.
+#[pyfunction]
+#[pyo3(signature = (y, *, model = "garch", dist = "t", min_obs = 500))]
+fn garch_fit<'py>(
+    py: Python<'py>,
+    y: PyReadonlyArray1<'py, f64>,
+    model: &str,
+    dist: &str,
+    min_obs: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let spec = garch_spec(model, dist)?;
+    let y = y.as_array().to_vec();
+    let fit = q_garch::fit(spec, &y, min_obs).map_err(refused)?;
+    let out = PyDict::new(py);
+    out.set_item("names", spec.names())?;
+    out.set_item("params", fit.params.clone())?;
+    out.set_item("std_err", fit.std_err.clone())?;
+    out.set_item("converged", fit.converged)?;
+    out.set_item("nobs", fit.nobs)?;
+    out.set_item("start", fit.start.clone())?;
+    filtered(py, &out, &fit.at)?;
+    Ok(out)
+}
+
+/// `y` filtered at given `params` (arch's order): what arch's `fix` gives.
+/// Returns `loglik, sigma, z, terms, forecast`.
+#[pyfunction]
+#[pyo3(signature = (y, params, *, model = "garch", dist = "t"))]
+fn garch_filter<'py>(
+    py: Python<'py>,
+    y: PyReadonlyArray1<'py, f64>,
+    params: Vec<f64>,
+    model: &str,
+    dist: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let spec = garch_spec(model, dist)?;
+    if params.len() != spec.names().len() {
+        return Err(Refused::new_err(format!(
+            "{} parameters given, {} expected: {}",
+            params.len(),
+            spec.names().len(),
+            spec.names().join(", ")
+        )));
+    }
+    let y = y.as_array().to_vec();
+    let out = PyDict::new(py);
+    filtered(py, &out, &q_garch::filter(spec, &params, &y))?;
+    Ok(out)
+}
+
+/// One-step variance forecasts from every origin `fit_len - 1 ..` of `y`,
+/// at `params` fitted on `y[:fit_len]`: arch's `forecast(start=fit_len - 1)`.
+#[pyfunction]
+#[pyo3(signature = (y, params, fit_len, *, model = "garch", dist = "t"))]
+fn garch_forecasts<'py>(
+    py: Python<'py>,
+    y: PyReadonlyArray1<'py, f64>,
+    params: Vec<f64>,
+    fit_len: usize,
+    model: &str,
+    dist: &str,
+) -> PyResult<Bound<'py, numpy::PyArray1<f64>>> {
+    let spec = garch_spec(model, dist)?;
+    let y = y.as_array().to_vec();
+    if fit_len == 0 || fit_len > y.len() || params.len() != spec.names().len() {
+        return Err(Refused::new_err(format!(
+            "fit_len={fit_len} of {} returns, {} parameters: not a fit of this series",
+            y.len(),
+            params.len()
+        )));
+    }
+    Ok(q_garch::forecasts(spec, &params, fit_len, &y).into_pyarray(py))
+}
+
+/// The correlation step on standardised returns `z` (T × N): `corr="ccc"`
+/// (R̄ = Q̄ normalised, a = b = 0) or `"dcc"` (a, b by Gaussian QML).
+/// Returns `a, b, qbar, loglik, converged`, as research's `estimate`.
+#[pyfunction]
+#[pyo3(signature = (z, *, corr = "dcc"))]
+fn corr_estimate<'py>(
+    py: Python<'py>,
+    z: PyReadonlyArray2<'py, f64>,
+    corr: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let z = matrix(&z);
+    let out = PyDict::new(py);
+    let to_array =
+        |m: &DMatrix<f64>| Array2::from_shape_fn((m.nrows(), m.ncols()), |(i, j)| m[(i, j)]);
+    match corr {
+        "ccc" => {
+            let c = q_corr::ccc(&z).map_err(refused)?;
+            out.set_item("a", 0.0)?;
+            out.set_item("b", 0.0)?;
+            out.set_item("loglik", q_corr::dcc_loglik(&z, 0.0, 0.0, &c.qbar))?;
+            out.set_item("converged", true)?;
+            out.set_item("qbar", to_array(&c.qbar).into_pyarray(py))?;
+        }
+        "dcc" => {
+            let d = q_corr::dcc(&z).map_err(refused)?;
+            out.set_item("a", d.a)?;
+            out.set_item("b", d.b)?;
+            out.set_item("loglik", d.loglik)?;
+            out.set_item("converged", d.converged)?;
+            out.set_item("qbar", to_array(&d.qbar).into_pyarray(py))?;
+        }
+        other => {
+            return Err(Refused::new_err(format!(
+                "corr={other:?} is not one galata-quant estimates: ccc, dcc"
+            )));
+        }
+    }
+    Ok(out)
+}
+
+/// Hour-of-day seasonal factors from long returns, fitted over
+/// `[fit_start, fit_end]` (µs). Returns `ticker, weekday, hour, n, factor`,
+/// one entry per occupied cell, sorted.
+#[pyfunction]
+fn seasonal_hour_of_day<'py>(
+    py: Python<'py>,
+    tickers: Vec<String>,
+    ts: PyReadonlyArray1<'py, i64>,
+    close_ts: PyReadonlyArray1<'py, i64>,
+    values: PyReadonlyArray1<'py, f64>,
+    fit_start: i64,
+    fit_end: i64,
+) -> PyResult<Bound<'py, PyDict>> {
+    let (ts, close_ts, values) = (ts.as_array(), close_ts.as_array(), values.as_array());
+    let mut names: Vec<String> = tickers.clone();
+    names.sort();
+    names.dedup();
+    let obs: Vec<q_seasonal::Obs> = (0..tickers.len())
+        .map(|k| q_seasonal::Obs {
+            ticker: names.binary_search(&tickers[k]).expect("named"),
+            ts: ts[k],
+            close_ts: close_ts[k],
+            value: values[k],
+        })
+        .collect();
+    let f = q_seasonal::hour_of_day(&obs, &names, fit_start, fit_end).map_err(refused)?;
+    let out = PyDict::new(py);
+    out.set_item(
+        "ticker",
+        f.cells
+            .keys()
+            .map(|k| names[k.0].clone())
+            .collect::<Vec<_>>(),
+    )?;
+    out.set_item(
+        "weekday",
+        f.cells.keys().map(|k| k.1 as i64).collect::<Vec<_>>(),
+    )?;
+    out.set_item(
+        "hour",
+        f.cells.keys().map(|k| k.2 as i64).collect::<Vec<_>>(),
+    )?;
+    out.set_item(
+        "n",
+        f.cells.values().map(|v| v.n as i64).collect::<Vec<_>>(),
+    )?;
+    out.set_item(
+        "factor",
+        f.cells
+            .values()
+            .map(|v| v.factor)
+            .collect::<Vec<_>>()
+            .into_pyarray(py),
+    )?;
+    Ok(out)
+}
+
 /// Galata's proven calculations, computed in Rust (`galata-quant`).
 #[pymodule]
 fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -600,6 +810,11 @@ fn galata_quant(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(component_var, m)?,
         wrap_pyfunction!(grouped_var, m)?,
         wrap_pyfunction!(har, m)?,
+        wrap_pyfunction!(garch_fit, m)?,
+        wrap_pyfunction!(garch_filter, m)?,
+        wrap_pyfunction!(garch_forecasts, m)?,
+        wrap_pyfunction!(corr_estimate, m)?,
+        wrap_pyfunction!(seasonal_hour_of_day, m)?,
     ] {
         m.add_function(f)?;
     }
