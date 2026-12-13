@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0]
+
+### Added
+
+- **The fitted covariance** (`port-fitted-covariance-to-rust`): what
+  galata-datawatch's `varcov` computed at its fitted horizons (5m, 1h, 4h)
+  through arch and `gr.models.corr`. Held to that Python on seeded synthetic
+  fixtures (`testdata/fitted/`, written by galata-research's
+  `scripts/write_quant_fitted_fixtures.py`; nothing recorded is in them).
+  - `optimise::minimise`: limited-memory BFGS projected onto a box, central
+    differences, deterministic.
+  - `garch`: the constant-mean GARCH(1,1) and GJR(1,1) under normal or
+    standardised Student-t errors. At given parameters it is arch 8.0 term
+    for term: the backcast, the variance bounds, the recursion, the
+    likelihood, the starting grid, σ and z, the one-step forecasts (also from
+    origins after the fit sample), and the robust standard errors. `fit` is
+    this crate's own search over (μ, ω, persistence, its shares, ν), so
+    persistence below one is a bound.
+  - `corr`: CCC's Q̄ and R̄, DCC's path, likelihood and fit, and Σ of the
+    next bar from each margin's variance, R and the seasonal factors.
+  - `seasonal`: hour-of-day factors fitted over a window, deseasonalised
+    returns, and the factor of a target bar's cell.
+  - `regime`: Engle and Sheppard's constancy test, Wied and Galeano's
+    monitor and its simulated critical value, and FHS VaR and ES.
+  - `sum`: numpy's pairwise summation and linear quantile, so a likelihood
+    is added in numpy's order.
+  - In the Python bindings: `garch_fit`, `garch_filter`, `garch_forecasts`,
+    `corr_estimate` and `seasonal_hour_of_day`.
+
+  **What is held and what is checked.** Everything computed at given
+  parameters agrees with the oracle within 1e-12 relative. Where the
+  likelihood's maximum lies is not held: galata-quant's fit must reach the
+  oracle's log-likelihood less 1e-6 × n, and on every fixture it exceeds it
+  (by 9e-9 to 4e-7 for the six univariate series, by 4e-3 for DCC).
+  Standard errors are finite differences of a sum and are held at 1e-5.
+  The monitor's critical value is simulated with this crate's own generator
+  (xoshiro256++, Box and Muller), which cannot reproduce numpy's stream; it
+  is held to the oracle's within three Monte Carlo standard errors.
+
 ## [0.7.0]
 
 ### Added
